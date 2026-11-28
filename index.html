@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>스파이더맨 중1-1 수학 클리닉 - AI 올림피아드 & 개념 지도</title>
+    <title>스파이더맨 중1-1 수학 클리닉 - 올림피아드 & 개념 지도</title>
     <!-- Tailwind CSS -->
     <script src="https://cdn.tailwindcss.com"></script>
     <!-- FontAwesome Icons -->
@@ -136,6 +136,11 @@
                 <div class="text-center px-2">
                     <span class="text-[10px] uppercase text-slate-400 font-bold block">점수</span>
                     <span id="score" class="text-xl sm:text-2xl font-black text-yellow-400 comic-font">0</span>
+                </div>
+                <div class="w-0.5 h-8 bg-slate-700 hidden sm:block"></div>
+                <div class="text-center px-2 hidden sm:block">
+                    <span class="text-[10px] uppercase text-slate-400 font-bold block">등급</span>
+                    <span id="rank-title" class="text-xs sm:text-sm font-black text-sky-300 comic-font whitespace-nowrap">🕸️ 견습 거미</span>
                 </div>
                 <div class="w-0.5 h-8 bg-slate-700"></div>
                 <div class="text-center px-2">
@@ -315,7 +320,7 @@
                     <div id="ai-loading" class="hidden flex-col items-center justify-center py-6">
                         <div class="w-12 h-12 border-4 border-red-600 border-t-yellow-400 rounded-full animate-spin mb-3"></div>
                         <p class="font-black text-slate-800 text-base ai-pulse">
-                            🕸️ Gemini 3 Flash AI가 올림피아드 최고난도 문제를 창작 중...
+                            🕸️ AI가 올림피아드 최고난도 문제를 창작 중...
                         </p>
                         <p class="text-xs text-slate-500 font-bold mt-1">최고급 계산 및 응용 사고력이 요구됩니다!</p>
                     </div>
@@ -364,11 +369,11 @@
                 <!-- Explanation & AI Concept Clinic Actions -->
                 <div class="mt-4 flex flex-wrap gap-2">
                     <button onclick="toggleHint()" id="hint-btn" disabled class="comic-btn bg-slate-800 hover:bg-slate-700 disabled:bg-slate-300 text-white text-xs font-bold py-2 px-3.5 rounded-xl flex items-center gap-1.5">
-                        <i class="fa-solid fa-lightbulb text-yellow-300"></i> 풀이 단계 보기
+                        <i class="fa-solid fa-lightbulb text-yellow-300"></i> 풀이 단계 보기 (보상 ½)
                     </button>
 
                     <button onclick="requestAIConceptClinic()" id="ai-clinic-btn" class="comic-btn bg-purple-700 hover:bg-purple-600 text-white text-xs font-black py-2 px-3.5 rounded-xl flex items-center gap-1.5 shadow">
-                        <i class="fa-solid fa-brain text-yellow-300"></i> 🕷️ AI 스파이더 개념 지도
+                        <i class="fa-solid fa-brain text-yellow-300"></i> 🕷️ 스파이더 개념 지도
                     </button>
                 </div>
 
@@ -391,7 +396,7 @@
         <div class="bg-white border-4 border-black rounded-3xl w-full max-w-2xl comic-box overflow-hidden flex flex-col max-h-[85vh]">
             <div class="bg-purple-700 text-white p-4 border-b-4 border-black flex justify-between items-center">
                 <h3 class="font-black text-xl comic-font flex items-center gap-2 text-yellow-300">
-                    <i class="fa-solid fa-atom"></i> 🕷️ 스파이더맨 AI 수학 개념 클리닉
+                    <i class="fa-solid fa-atom"></i> 🕷️ 스파이더맨 수학 개념 클리닉
                 </h3>
                 <button onclick="toggleAIClinicModal()" class="bg-black hover:bg-slate-800 text-white font-bold text-xs px-3 py-1.5 rounded-lg border-2 border-white">
                     ✕ 닫기
@@ -432,6 +437,7 @@
             <div class="p-5 overflow-y-auto space-y-4 bg-slate-50 text-slate-900 text-sm">
                 <p class="font-bold text-slate-700">오답 기록을 분석하여 스파이더맨이 집중 학습이 필요한 소단원을 진단해줍니다:</p>
                 
+                <div id="stats-strip"></div>
                 <div id="weakness-list" class="space-y-2">
                     <!-- Dynamic Weakness list -->
                 </div>
@@ -688,6 +694,37 @@
         let combo = 0;
         let villainsDefeated = 0;
         let webAmmo = 0; // Loaded web ammo from correct answers
+        let bestCombo = 0;        // 최고 연속 정답 기록
+        let totalCorrect = 0;     // 누적 정답 수
+        let problemStartTime = 0; // 현재 문제 출제 시각
+        let hintUsed = false;     // 이번 문제에서 풀이를 봤는가
+        let wrongAttempts = 0;    // 이번 문제 오답 횟수
+
+        // Gemini API 키를 넣으면 올림피아드(4단계)를 AI가 창작합니다. 비어 있으면 내장 문제 은행을 사용합니다.
+        const GEMINI_API_KEY = "";
+
+        // 난이도별 목표 시간(초): 절반 안에 풀면 번개 보너스, 목표 안에 풀면 보너스
+        const TIME_LIMIT = { 1: 45, 2: 75, 3: 120, 4: 180 };
+        // 연속 정답 마일스톤 보너스 탄약
+        const COMBO_MILESTONES = { 3: 1, 5: 2, 10: 4, 20: 8, 30: 12 };
+        // 등급 (점수 기준)
+        const RANKS = [
+            { min: 0, name: '🕸️ 견습 거미' },
+            { min: 500, name: '🕷️ 동네 히어로' },
+            { min: 1500, name: '🦸 뉴욕의 수호자' },
+            { min: 3500, name: '⚡ 에이스 어벤저' },
+            { min: 7000, name: '🌌 멀티버스 스파이더' },
+            { min: 12000, name: '👑 수학의 전설' }
+        ];
+        function getRank(sc) {
+            let r = RANKS[0];
+            for (const x of RANKS) if (sc >= x.min) r = x;
+            return r;
+        }
+        function updateRankUI() {
+            const el = document.getElementById('rank-title');
+            if (el) el.innerText = getRank(score).name;
+        }
 
         // Sub-unit Weakness Counter
         const weaknessTracker = {
@@ -709,7 +746,11 @@
             { name: '베놈', avatar: '🕷️', maxHp: 150, currentHp: 150, color: 'text-purple-400' },
             { name: '닥터 옥토퍼스', avatar: '🐙', maxHp: 200, currentHp: 200, color: 'text-yellow-400' },
             { name: '샌드맨', avatar: '⏳', maxHp: 250, currentHp: 250, color: 'text-amber-400' },
-            { name: '타노스', avatar: '💎', maxHp: 400, currentHp: 400, color: 'text-red-500' }
+            { name: '타노스', avatar: '💎', maxHp: 400, currentHp: 400, color: 'text-red-500' },
+            { name: '일렉트로', avatar: '⚡', maxHp: 350, currentHp: 350, color: 'text-sky-400' },
+            { name: '리저드', avatar: '🦎', maxHp: 450, currentHp: 450, color: 'text-lime-400' },
+            { name: '카니지', avatar: '🩸', maxHp: 550, currentHp: 550, color: 'text-red-400' },
+            { name: '킹핀', avatar: '🕴️', maxHp: 700, currentHp: 700, color: 'text-slate-300' }
         ];
         let currentVillainIdx = 0;
 
@@ -719,7 +760,9 @@
                 { id: 'bg-night', name: '기본 밤하늘', cost: 0, emoji: '🌌', style: { bg: '#0f172a', dot: '#1e293b' } },
                 { id: 'bg-sunset', name: '도심 노을', cost: 40, emoji: '🌇', style: { bg: '#7c2d12', dot: '#c2410c' } },
                 { id: 'bg-neon', name: '네온 시티', cost: 70, emoji: '🌃', style: { bg: '#1e1b4b', dot: '#7c3aed' } },
-                { id: 'bg-symbiote', name: '심비오트 공간', cost: 100, emoji: '🕷️', style: { bg: '#020617', dot: '#334155' } }
+                { id: 'bg-symbiote', name: '심비오트 공간', cost: 100, emoji: '🕷️', style: { bg: '#020617', dot: '#334155' } },
+                { id: 'bg-dawn', name: '옥상 새벽', cost: 55, emoji: '🌅', style: { bg: '#1e3a5f', dot: '#f59e0b' } },
+                { id: 'bg-multiverse', name: '멀티버스 균열', cost: 120, emoji: '🌌', style: { bg: '#2e1065', dot: '#ec4899' } }
             ],
             webType: [
                 { id: 'web-classic', name: '클래식 웹', cost: 0, color: '#FFFFFFFF', strand: '#6B6B6BFF', desc: '기본 노란 웹 · 표준 굵기', effect: 'classic', size: 1.0, sound: 'web_classic.mp3' },
@@ -770,17 +813,24 @@
         //   assets/images 안에 위 suit의 image 파일명과 동일한 이미지 파일을 넣어주세요.
         //   (파일명이 다르면 이 부분 문자열만 바꿔주면 됩니다)
         const ASSET_PATHS = { sounds: 'assets/sounds/', images: 'assets/images/' };
+        const SUIT_FALLBACK_SRC = 'data:image/svg+xml;utf8,' + encodeURIComponent(
+            '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><rect width="100" height="100" fill="#b91c1c"/>' +
+            '<text x="50" y="66" font-size="52" text-anchor="middle">🕷️</text></svg>');
         const soundFiles = { correct: 'correct.mp3', wrong: 'wrong.mp3' };
 
         // 적군 도감(빌런 백과사전) 등록 비용 & 설명
-        const villainDexCost = [20, 55, 35, 50, 65, 90];
+        const villainDexCost = [20, 55, 35, 50, 65, 90, 60, 70, 85, 110];
         const villainLore = [
             '노먼 오스본이 만든 고블린 혈청으로 탄생한 숙적. 폭탄 글라이더를 타고 다닌다.',
 	        '드론을 사용하여 환영으로 세계를 지배하려 했던 벡.',
             '외계 심비오트에 감염된 에디 브록. 거대한 힘과 재생력을 가졌다.',
             '4개의 기계 팔을 조종하는 천재 과학자 오토 옥타비우스.',
             '모래로 이루어진 몸을 가져 자유자재로 변형하는 빌런.',
-            '무한한 힘을 노리는 우주 최강의 정복자.'
+            '무한한 힘을 노리는 우주 최강의 정복자.',
+            '전기 기술자 맥스 딜런이 사고로 전기 그 자체가 된 빌런. 도시의 전력을 빨아들인다.',
+            '커트 코너스 박사가 도마뱀 혈청으로 변이한 모습. 뛰어난 재생력과 괴력을 가졌다.',
+            '킬러 심비오트와 연쇄살인마 클레타스 캐서디가 결합한 광기의 빌런.',
+            '뉴욕 범죄 세계를 쥐고 있는 거인 윌슨 피스크. 두뇌와 완력을 모두 갖췄다.'
         ];
 
         // Owned / Equipped state (persisted via localStorage)
@@ -809,19 +859,22 @@
                 }
                 return this.cache[filename];
             },
-            play(filename) {
+            // fallback: 파일이 없을 때 대신 재생할 파일명 (예: 새 효과음이 아직 없으면 기본 효과음)
+            play(filename, fallback) {
                 try {
                     if (!filename) return;
                     // 짧은 시간 내 중복 재생을 위해 매번 clone해서 재생 (겹쳐 재생 가능)
                     const base = this._get(filename);
                     const instance = base.cloneNode(true);
                     instance.volume = 0.6;
-                    instance.play().catch(() => {});
+                    instance.play().catch(() => {
+                        if (fallback && fallback !== filename) this.play(fallback);
+                    });
                 } catch (e) {}
             },
             playWebShoot() {
                 const w = shopData.webType.find(w => w.id === equipped.webType) || shopData.webType[0];
-                this.play(w.sound);
+                this.play(w.sound, 'web_classic.mp3');
             },
             playCorrect() {
                 this.play(soundFiles.correct);
@@ -835,6 +888,7 @@
         function saveGame() {
             const state = {
                 score, combo, villainsDefeated, webAmmo,
+                bestCombo, totalCorrect,
                 currentVillainIdx,
                 villainsHp: villains.map(v => v.currentHp),
                 weaknessTracker,
@@ -863,13 +917,18 @@
                 combo = state.combo ?? 0;
                 villainsDefeated = state.villainsDefeated ?? 0;
                 webAmmo = state.webAmmo ?? 0;
+                bestCombo = state.bestCombo ?? 0;
+                totalCorrect = state.totalCorrect ?? 0;
                 currentVillainIdx = state.currentVillainIdx ?? 0;
+                if (!villains[currentVillainIdx]) currentVillainIdx = 0;
 
                 if (Array.isArray(state.villainsHp)) {
                     villains.forEach((v, i) => {
                         if (typeof state.villainsHp[i] === 'number') v.currentHp = state.villainsHp[i];
                     });
                 }
+                // 제압 직후 저장돼 HP가 0인 채로 남은 악당은 체력을 되돌린다
+                if (villains[currentVillainIdx].currentHp <= 0) villains[currentVillainIdx].currentHp = villains[currentVillainIdx].maxHp;
 
                 if (state.weaknessTracker) {
                     Object.keys(weaknessTracker).forEach(k => {
@@ -900,6 +959,7 @@
             document.getElementById('combo').innerText = `${combo} 🔥`;
             document.getElementById('villains-defeated').innerText = villainsDefeated;
             updateWebAmmoUI();
+            updateRankUI();
 
             const v = villains[currentVillainIdx];
             document.getElementById('villain-avatar').innerText = v.avatar;
@@ -1008,6 +1068,8 @@
             const suit = shopData.suit.find(s => s.id === equipped.suit) || shopData.suit[0];
             const suitImg = document.getElementById('spidey-suit-image');
             if (suitImg) {
+                // 이미지 파일이 없으면 기본 거미 아이콘으로 대체 (깨진 이미지 방지)
+                suitImg.onerror = () => { suitImg.onerror = null; suitImg.src = SUIT_FALLBACK_SRC; };
                 suitImg.src = ASSET_PATHS.images + suit.image;
                 suitImg.alt = suit.name;
             }
@@ -1145,118 +1207,1137 @@
             return '';
         }
 
-        // --- Local Math Problem Generators (1-1 to 4-2) ---
-        function generateLocalProblem(sub, diff) {
-            let steps = [], solutionX = 0, equationStr = "", category = "", instruction = "정답 수치를 입력하세요.";
+        // ===== PROBLEM BANK START =====
+        // 9개 소단원 × 4단계(기본/응용/심화/올림피아드) 문제 은행.
+        // 화면에 보이는 수식 문자열을 그대로 계산해서 정답을 구하기 때문에(표시 ↔ 정답 불일치 방지),
+        // 방정식류는 정수 해를 직접 대입·탐색해서 검증한다.
 
-            if (sub === '1-1') {
-                category = "1-1. 소수와 소인수분해";
-                if (diff === 1) {
-                    const primes = [2, 3, 5, 7, 11, 13, 17, 19];
-                    const p1 = primes[getRandomInt(0, 3)];
-                    const p2 = primes[getRandomInt(1, 4)];
-                    const num = p1 * p2 * (Math.random() < 0.5 ? 2 : 3);
-                    solutionX = p1 + p2;
-                    equationStr = `수 ${num}을 소인수분해했을 때, 가장 작은 소인수와 가장 큰 소인수의 합을 구하세요.`;
-                    steps.push(`1) ${num}을 소인수분해합니다.`);
-                    steps.push(`2) 소인수의 최솟값과 최댓값을 찾아 합합니다 = ${solutionX}`);
-                } else {
-                    const n = getRandomInt(40, 120);
-                    let temp = n, sum = 0, factors = [];
-                    for (let d = 2; d * d <= temp; d++) {
-                        if (temp % d === 0) {
-                            factors.push(d);
-                            while (temp % d === 0) temp /= d;
+        const SUPCH = '⁰¹²³⁴⁵⁶⁷⁸⁹';
+        function sup(n) { return String(n).split('').map(d => SUPCH[+d]).join(''); }
+        function pick(arr) { return arr[Math.floor(Math.random() * arr.length)]; }
+        const R = (a, b, nz) => getRandomInt(a, b, nz);
+        const rsign = () => (Math.random() < 0.5 ? -1 : 1);
+
+        // 표기 헬퍼 (유니코드 마이너스 사용)
+        function mn(v) { return v < 0 ? `(−${-v})` : `${v}`; }          // 음수는 괄호
+        function sn(v) { return v < 0 ? `−${-v}` : `${v}`; }            // 부호 있는 수
+        function pls(v) { return v > 0 ? ` + ${v}` : v < 0 ? ` − ${-v}` : ''; }  // " + 3" / " − 3"
+        function lin(a, v = 'x') { if (a === 1) return v; if (a === -1) return `−${v}`; return `${sn(a)}${v}`; }
+        function linC(a, b, v = 'x') { return a === 0 ? sn(b) : lin(a, v) + pls(b); }   // ax + b
+        function dec(t) { return (t / 10).toFixed(1); }                 // 십분의 일 단위 정수 → 소수 문자열
+        function decSign(t) { return t < 0 ? `−${dec(-t)}` : dec(t); }
+        function decPls(t) { return t > 0 ? ` + ${dec(t)}` : t < 0 ? ` − ${dec(-t)}` : ''; }
+
+        // 수식 문자열 → JS 식
+        function exprToJs(s) {
+            let t = s.replace(/×/g, '*').replace(/÷/g, '/').replace(/−/g, '-')
+                     .replace(/[\[{]/g, '(').replace(/[\]}]/g, ')');
+            t = t.replace(/(\d+|\))([⁰¹²³⁴⁵⁶⁷⁸⁹]+)/g,
+                (m, b, p) => `${b}**${[...p].map(c => SUPCH.indexOf(c)).join('')}`);
+            t = t.replace(/(\d)\s*([a-z])/g, '$1*$2');
+            t = t.replace(/([a-z])\s*([a-z])/g, '$1*$2');
+            t = t.replace(/(\d|\)|[a-z])\s*\(/g, '$1*(');
+            t = t.replace(/\)\s*([a-z0-9])/g, ')*$1');
+            return t;
+        }
+        function compile(s, names) { return new Function(...names, `"use strict"; return (${exprToJs(s)});`); }
+        function ev(s, vars = {}) {
+            const names = Object.keys(vars);
+            return compile(s, names)(...names.map(k => vars[k]));
+        }
+        // lhs = rhs 를 만족하는 정수 해 목록
+        function solveEq(lhs, rhs, opts = {}) {
+            const { v = 'x', lo = -400, hi = 400, vars = {} } = opts;
+            const names = [v, ...Object.keys(vars)];
+            const extra = Object.values(vars);
+            const fl = compile(lhs, names), fr = compile(rhs, names);
+            const sols = [];
+            for (let k = lo; k <= hi; k++) {
+                if (Math.abs(fl(k, ...extra) - fr(k, ...extra)) < 1e-9) sols.push(k);
+            }
+            return sols;
+        }
+        function solveOne(lhs, rhs, opts) { const s = solveEq(lhs, rhs, opts); return s.length === 1 ? s[0] : null; }
+        function isInt(v) { return Number.isFinite(v) && Math.abs(v - Math.round(v)) < 1e-9; }
+
+        // 수론 헬퍼 (표시값과 독립적으로 계산)
+        function factorize(n) {
+            const f = []; let t = n;
+            for (let d = 2; d * d <= t; d++) {
+                let e = 0;
+                while (t % d === 0) { t /= d; e++; }
+                if (e) f.push([d, e]);
+            }
+            if (t > 1) f.push([t, 1]);
+            return f;
+        }
+        function factorStr(f) { return f.map(([p, e]) => (e > 1 ? `${p}${sup(e)}` : `${p}`)).join(' × '); }
+        function isPrime(n) { if (n < 2) return false; for (let d = 2; d * d <= n; d++) if (n % d === 0) return false; return true; }
+        function isSq(n) { const r = Math.round(Math.sqrt(n)); return r * r === n; }
+        function divCount(n) { let c = 0; for (let i = 1; i <= n; i++) if (n % i === 0) c++; return c; }
+        function lcm3(a, b, c) { return lcm(lcm(a, b), c); }
+        function area2(pts) {   // 다각형 넓이의 2배 (신발끈 공식)
+            let s = 0;
+            for (let i = 0; i < pts.length; i++) {
+                const [x1, y1] = pts[i], [x2, y2] = pts[(i + 1) % pts.length];
+                s += x1 * y2 - x2 * y1;
+            }
+            return Math.abs(s);
+        }
+        const pt = (p) => `(${sn(p[0])}, ${sn(p[1])})`;
+
+        // 조사 헬퍼: 마지막 숫자를 소리 내어 읽을 때 받침이 있는지로 판단 (영·일·삼·육·칠·팔, 십/백/천…은 받침 있음)
+        const _BATCHIM = new Set([0, 1, 3, 6, 7, 8]);
+        const hasB = (n) => _BATCHIM.has(Math.abs(Math.round(n)) % 10);
+        const jEul = (n) => (hasB(n) ? '을' : '를');
+        const jWa = (n) => (hasB(n) ? '과' : '와');
+        const jRo = (n) => (hasB(n) && ![1, 7, 8].includes(Math.abs(Math.round(n)) % 10) ? '으로' : '로');
+        // 음수 앞의 하이픈(-)을 수학 마이너스(−)로 통일
+        function prettify(s) { return String(s).replace(/(^|[\s(=:,])-(?=\d)/g, '$1−'); }
+
+        // ---------------------------------------------------------------- 1-1 소수와 소인수분해
+        const B11 = {
+            1: [
+                () => {
+                    const ps = [2, 3, 5, 7, 11];
+                    const p1 = pick(ps), p2 = pick(ps);
+                    if (p1 === p2) return null;
+                    const num = p1 * p2 * pick([2, 3, 4]);
+                    const f = factorize(num);
+                    const lo = f[0][0], hi = f[f.length - 1][0];
+                    return {
+                        equationStr: `수 ${num}${jEul(num)} 소인수분해했을 때, 가장 작은 소인수와 가장 큰 소인수의 합을 구하세요.`,
+                        solutionX: lo + hi,
+                        steps: [`1) ${num} = ${factorStr(f)}`, `2) 가장 작은 소인수 ${lo}, 가장 큰 소인수 ${hi} → 합 = ${lo + hi}`]
+                    };
+                },
+                () => {
+                    const n = R(40, 120), f = factorize(n);
+                    const sum = f.reduce((s, [p]) => s + p, 0);
+                    return {
+                        equationStr: `자연수 ${n}의 서로 다른 모든 [소인수들의 합]을 구하세요.`,
+                        solutionX: sum,
+                        steps: [`1) ${n} = ${factorStr(f)}`, `2) 소인수들의 합: ${f.map(([p]) => p).join(' + ')} = ${sum}`]
+                    };
+                }
+            ],
+            2: [
+                () => {
+                    const f = [[2, R(1, 4)], [3, R(1, 3)]];
+                    const c = R(0, 2); if (c) f.push([5, c]);
+                    const N = f.reduce((s, [p, e]) => s * p ** e, 1);
+                    const ans = divCount(N);
+                    const formula = f.reduce((s, [, e]) => s * (e + 1), 1);
+                    if (ans !== formula) return null;
+                    return {
+                        equationStr: `${factorStr(f)} 의 약수의 개수를 구하세요.`,
+                        solutionX: ans,
+                        steps: [`1) ${factorStr(f)} = ${N}`, `2) 약수의 개수 = ${f.map(([, e]) => `(${e}+1)`).join(' × ')} = ${ans}`]
+                    };
+                },
+                () => {
+                    const n = pick([72, 108, 120, 180, 200, 216, 240, 252, 288, 360, 400, 432, 450]);
+                    const f = factorize(n), ans = f.reduce((s, [, e]) => s + e, 0);
+                    return {
+                        equationStr: `${n}${jEul(n)} 소인수분해했을 때, 모든 소인수의 지수의 합을 구하세요.\n(예: 12 = 2² × 3 → 지수의 합 = 3)`,
+                        solutionX: ans,
+                        steps: [`1) ${n} = ${factorStr(f)}`, `2) 지수의 합 = ${f.map(([, e]) => e).join(' + ')} = ${ans}`]
+                    };
+                },
+                () => {
+                    const N = R(12, 200);
+                    if (isSq(N)) return null;
+                    let k = 1; while (!isSq(N * k)) k++;
+                    if (k > 30) return null;
+                    const f = factorize(N);
+                    return {
+                        equationStr: `${N}에 가능한 한 작은 자연수 k를 곱하여 어떤 자연수의 제곱이 되게 하려고 합니다. k의 값을 구하세요.`,
+                        solutionX: k,
+                        steps: [`1) ${N} = ${factorStr(f)}`, `2) 제곱수가 되려면 모든 소인수의 지수가 짝수여야 합니다.`, `3) 지수가 홀수인 소인수를 하나씩 더 곱하면 k = ${k}  (${N} × ${k} = ${N * k} = ${Math.sqrt(N * k)}²)`]
+                    };
+                },
+                () => {
+                    const A = R(10, 30), B = A + R(15, 35);
+                    let c = 0; const ps = [];
+                    for (let i = A; i <= B; i++) if (isPrime(i)) { c++; ps.push(i); }
+                    return {
+                        equationStr: `${A} 이상 ${B} 이하의 자연수 중 소수는 모두 몇 개인가요?`,
+                        solutionX: c,
+                        steps: [`1) ${A}부터 ${B}까지 소수를 찾습니다: ${ps.join(', ')}`, `2) 개수 = ${c}`]
+                    };
+                }
+            ],
+            3: [
+                () => {
+                    const N = R(50, 500);
+                    let k = 0;
+                    for (let i = 2; i <= N; i++) if (N % i === 0 && N / i > 1 && isSq(N / i)) { k = i; break; }
+                    if (!k || k > 60) return null;
+                    return {
+                        equationStr: `${N}${jEul(N)} 자연수 k로 나누어 어떤 자연수의 제곱이 되게 하려고 합니다. 이를 만족하는 가장 작은 자연수 k를 구하세요. (k > 1)`,
+                        solutionX: k,
+                        steps: [`1) ${N} = ${factorStr(factorize(N))}`, `2) 지수가 홀수인 소인수를 나누어 없애면 제곱수가 됩니다.`, `3) k = ${k}  (${N} ÷ ${k} = ${N / k} = ${Math.sqrt(N / k)}²)`]
+                    };
+                },
+                () => {
+                    const m = pick([6, 8, 9, 10, 12]);
+                    let n = 1; while (divCount(n) !== m) n++;
+                    return {
+                        equationStr: `약수의 개수가 정확히 ${m}개인 가장 작은 자연수를 구하세요.`,
+                        solutionX: n,
+                        steps: [`1) 약수의 개수 = (지수+1)들의 곱 = ${m}`, `2) 작은 소수(2, 3, 5…)에 큰 지수를 배정할수록 수가 작아집니다.`, `3) 조건을 만족하는 가장 작은 수 = ${n} = ${factorStr(factorize(n))}`]
+                    };
+                },
+                () => {
+                    const ea = [R(1, 4), R(1, 3), R(0, 2)], eb = [R(1, 4), R(1, 3), R(0, 2)];
+                    const build = (e) => [[2, e[0]], [3, e[1]], [5, e[2]]].filter(([, k]) => k > 0);
+                    const fa = build(ea), fb = build(eb);
+                    const A = fa.reduce((s, [p, e]) => s * p ** e, 1), B = fb.reduce((s, [p, e]) => s * p ** e, 1);
+                    const g = gcd(A, B), ans = divCount(g);
+                    if (g === 1) return null;
+                    return {
+                        equationStr: `두 수 A = ${factorStr(fa)}, B = ${factorStr(fb)} 의 공약수의 개수를 구하세요.`,
+                        solutionX: ans,
+                        steps: [`1) A = ${A}, B = ${B}`, `2) 공약수는 최대공약수의 약수 → 최대공약수 = ${g} = ${factorStr(factorize(g))}`, `3) 공약수의 개수 = ${ans}`]
+                    };
+                }
+            ],
+            4: [
+                () => {
+                    const N = R(30, 120);
+                    let c2 = 0, c5 = 0;
+                    for (let i = 1; i <= N; i++) {
+                        let t = i; while (t % 2 === 0) { t /= 2; c2++; }
+                        t = i; while (t % 5 === 0) { t /= 5; c5++; }
+                    }
+                    return {
+                        equationStr: `${N}! = 1 × 2 × 3 × … × ${N} 을 계산했을 때, 일의 자리부터 연속으로 이어지는 0의 개수를 구하세요.`,
+                        solutionX: Math.min(c2, c5),
+                        steps: [`1) 0은 (2 × 5)에서 만들어집니다.`, `2) 1~${N}에 들어 있는 소인수 2의 개수 = ${c2}, 5의 개수 = ${c5}`, `3) 짝이 되는 개수 = min(${c2}, ${c5}) = ${Math.min(c2, c5)}`]
+                    };
+                },
+                () => {
+                    const m = pick([12, 16, 18, 20]);
+                    let n = 15; while (divCount(n) !== m) n += 15;
+                    return {
+                        equationStr: `15의 배수이면서 약수의 개수가 정확히 ${m}개인 가장 작은 자연수를 구하세요.`,
+                        solutionX: n,
+                        steps: [`1) 15의 배수이므로 소인수 3, 5를 반드시 포함합니다.`, `2) 약수의 개수 ${m}개가 되도록 지수를 정하면 가장 작은 수는 ${n} = ${factorStr(factorize(n))}`]
+                    };
+                },
+                () => {
+                    const N = R(30, 200);
+                    let c = 0; const sq = [];
+                    for (let i = 1; i <= N; i++) if (divCount(i) % 2 === 1) { c++; sq.push(i); }
+                    return {
+                        equationStr: `1부터 ${N}까지의 자연수 중에서 약수의 개수가 홀수인 수는 모두 몇 개인가요?`,
+                        solutionX: c,
+                        steps: [`1) 약수는 (a, N÷a)로 짝을 이루므로 약수의 개수가 홀수이려면 a = N÷a, 즉 제곱수여야 합니다.`, `2) 제곱수: ${sq.join(', ')}`, `3) 개수 = ${c}`]
+                    };
+                },
+                () => {
+                    const N = R(10, 40);
+                    let c = 0;
+                    for (let i = 1; i <= N; i++) { let t = i; while (t % 2 === 0) { t /= 2; c++; } }
+                    return {
+                        equationStr: `${N}! = 1 × 2 × 3 × … × ${N} 이 2의 k제곱으로 나누어떨어지도록 하는 가장 큰 자연수 k를 구하세요.`,
+                        solutionX: c,
+                        steps: [`1) 1부터 ${N}까지의 각 수에 들어 있는 소인수 2의 개수를 모두 더합니다.`, `2) k = ${c}`]
+                    };
+                }
+            ]
+        };
+
+        // ---------------------------------------------------------------- 1-2 최대공약수와 최소공배수
+        const B12 = {
+            1: [
+                () => {
+                    const a = R(12, 36), b = R(18, 48), g = gcd(a, b);
+                    if (a === b) return null;
+                    return { equationStr: `두 자연수 ${a}${jWa(a)} ${b}의 [최대공약수]를 구하시오.`, solutionX: g,
+                        steps: [`1) ${a} = ${factorStr(factorize(a))}, ${b} = ${factorStr(factorize(b))}`, `2) 공통 소인수의 곱 = ${g}`] };
+                },
+                () => {
+                    const a = R(12, 36), b = R(18, 48), l = lcm(a, b);
+                    if (a === b) return null;
+                    return { equationStr: `두 자연수 ${a}${jWa(a)} ${b}의 [최소공배수]를 구하시오.`, solutionX: l,
+                        steps: [`1) 최대공약수 = ${gcd(a, b)}`, `2) (${a} × ${b}) ÷ ${gcd(a, b)} = ${l}`] };
+                }
+            ],
+            2: [
+                () => {
+                    const g = R(3, 12), m = R(2, 6), n = R(2, 6);
+                    if (m === n) return null;
+                    const A = g * m, B = g * n, gg = gcd(A, B), ans = (A / gg) * (B / gg);
+                    return {
+                        equationStr: `가로 ${A}cm, 세로 ${B}cm인 직사각형 모양의 바닥을 같은 크기의 정사각형 타일로 빈틈없이 채우려 합니다. 타일을 가능한 한 크게 할 때, 필요한 타일은 모두 몇 장인가요?`,
+                        solutionX: ans,
+                        steps: [`1) 타일 한 변의 길이 = ${A}${jWa(A)} ${B}의 최대공약수 = ${gg}cm`, `2) 가로 ${A / gg}장 × 세로 ${B / gg}장 = ${ans}장`]
+                    };
+                },
+                () => {
+                    const [a, b] = pick([[6, 8], [4, 10], [6, 9], [10, 15], [12, 18], [8, 12], [9, 12]]);
+                    const L = lcm(a, b), q = R(3, 6), K = L * q + R(0, L - 1);
+                    let c = 0; for (let t = 1; t <= K; t++) if (t % a === 0 && t % b === 0) c++;
+                    return {
+                        equationStr: `A 버스는 ${a}분마다, B 버스는 ${b}분마다 출발합니다. 오전 9시에 두 버스가 동시에 출발했다면, 그 뒤 ${K}분 동안(${K}분째 포함) 두 버스가 다시 동시에 출발하는 횟수를 구하세요.`,
+                        solutionX: c,
+                        steps: [`1) 동시에 출발하는 간격 = ${a}${jWa(a)} ${b}의 최소공배수 = ${L}분`, `2) ${K} ÷ ${L} 의 몫 = ${c}번`]
+                    };
+                },
+                () => {
+                    const g = R(2, 9), m = R(2, 6), n = R(3, 7);
+                    if (gcd(m, n) !== 1 || m >= n) return null;
+                    const A = g * m, B = g * n, L = g * m * n, ans = (g * L) / A;
+                    if (!isInt(ans) || ans !== B || gcd(A, ans) !== g || lcm(A, ans) !== L) return null;
+                    return {
+                        equationStr: `두 자연수 A, B의 최대공약수는 ${g}, 최소공배수는 ${L}입니다. A = ${A}일 때, B의 값을 구하세요.`,
+                        solutionX: ans,
+                        steps: [`1) (두 수의 곱) = (최대공약수) × (최소공배수)`, `2) ${A} × B = ${g} × ${L} → B = ${ans}`]
+                    };
+                }
+            ],
+            3: [
+                () => {
+                    const [a, b, c] = pick([[4, 6, 9], [6, 8, 12], [5, 6, 10], [4, 6, 10], [6, 9, 12], [8, 12, 18]]);
+                    const r = R(1, 3);
+                    let N = 101; while (!(N % a === r && N % b === r && N % c === r)) N++;
+                    return {
+                        equationStr: `어떤 자연수를 ${a}, ${b}, ${c}${jRo(c)} 나누면 나머지가 모두 ${r}입니다. 이런 수 중 100보다 큰 가장 작은 자연수를 구하세요.`,
+                        solutionX: N,
+                        steps: [`1) (어떤 수 − ${r})는 ${a}, ${b}, ${c}의 공배수입니다.`, `2) 최소공배수 = ${lcm3(a, b, c)}`, `3) 100보다 큰 가장 작은 수 = ${N}`]
+                    };
+                },
+                () => {
+                    const g = R(2, 6), m1 = R(2, 5), m2 = R(2, 5), m3 = R(2, 5);
+                    const A = g * m1, B = g * m2, C = g * m3, gg = gcd(gcd(A, B), C);
+                    const ans = (A / gg) * (B / gg) * (C / gg);
+                    if (ans > 500 || ans < 2) return null;
+                    return {
+                        equationStr: `가로 ${A}cm, 세로 ${B}cm, 높이 ${C}cm인 직육면체 모양의 상자를 같은 크기의 정육면체 블록으로 빈틈없이 채우려 합니다. 블록을 가능한 한 크게 할 때, 필요한 블록의 개수를 구하세요.`,
+                        solutionX: ans,
+                        steps: [`1) 블록 한 변 = 세 수의 최대공약수 = ${gg}cm`, `2) ${A / gg} × ${B / gg} × ${C / gg} = ${ans}개`]
+                    };
+                },
+                () => {
+                    const [a, b, c] = pick([[2, 3, 4], [3, 4, 6], [4, 6, 9], [5, 6, 10], [6, 8, 12], [4, 5, 6], [3, 5, 6], [6, 9, 12]]);
+                    const L = lcm3(a, b, c), q = R(2, 5), N = L * q + R(0, L - 1);
+                    let cnt = 0; for (let t = 1; t <= N; t++) if (t % a === 0 && t % b === 0 && t % c === 0) cnt++;
+                    return {
+                        equationStr: `세 사람이 각각 ${a}일, ${b}일, ${c}일마다 도서관에 갑니다. 오늘 세 사람이 함께 도서관에 갔다면, 오늘부터 ${N}일 후까지(${N}일째 포함) 세 사람이 함께 도서관에 가는 횟수는? (오늘은 제외)`,
+                        solutionX: cnt,
+                        steps: [`1) 함께 가는 간격 = 세 수의 최소공배수 = ${L}일`, `2) ${N} ÷ ${L} 의 몫 = ${cnt}번`]
+                    };
+                }
+            ],
+            4: [
+                () => {
+                    const rf = () => { while (true) { const b = R(2, 12), a = R(2, 20); if (gcd(a, b) === 1) return [a, b]; } };
+                    const [a1, b1] = rf(), [a2, b2] = rf();
+                    let best = null;
+                    for (let m = 1; m <= 400; m++) for (let n = 1; n <= 400; n++) {
+                        if ((m * a1) % (n * b1) === 0 && (m * a2) % (n * b2) === 0) {
+                            if (!best || m * best.n < best.m * n) best = { m, n };
                         }
                     }
-                    if (temp > 1) factors.push(temp);
-                    solutionX = factors.reduce((a, b) => a + b, 0);
-                    equationStr = `자연수 ${n}의 서로 다른 모든 [소인수들의 합]을 구하세요.`;
-                    steps.push(`1) ${n}의 소인수: ${factors.join(', ')}`);
-                    steps.push(`2) 소인수들의 합: ${factors.join(' + ')} = ${solutionX}`);
+                    if (!best || gcd(best.m, best.n) !== 1) return null;
+                    return {
+                        equationStr: `두 기약분수 ${a1}/${b1}, ${a2}/${b2}에 각각 곱하여 그 결과가 모두 자연수가 되도록 하는 가장 작은 양의 기약분수를 m/n이라 할 때, m + n의 값을 구하세요.`,
+                        solutionX: best.m + best.n,
+                        steps: [`1) 분모 ${b1}, ${b2}${jEul(b2)} 없애려면 분자 m이 ${b1}, ${b2}의 공배수여야 합니다.`, `2) 분자 ${a1}, ${a2}${jWa(a2)} 약분되려면 분모 n은 ${a1}, ${a2}의 공약수여야 합니다.`, `3) 가장 작은 값: m/n = ${best.m}/${best.n} → m + n = ${best.m + best.n}`]
+                    };
+                },
+                () => {
+                    const N = R(100, 300);
+                    const [a, b] = pick([[3, 4], [4, 6], [6, 9], [5, 7], [4, 10], [6, 8], [3, 7]]);
+                    const mode = Math.random() < 0.5;
+                    let c = 0;
+                    for (let i = 1; i <= N; i++) {
+                        const ma = i % a === 0, mb = i % b === 0;
+                        if (mode ? (ma || mb) : (ma && !mb)) c++;
+                    }
+                    return {
+                        equationStr: mode
+                            ? `1부터 ${N}까지의 자연수 중에서 ${a}의 배수 또는 ${b}의 배수인 수는 모두 몇 개인가요?`
+                            : `1부터 ${N}까지의 자연수 중에서 ${a}의 배수이면서 ${b}의 배수는 아닌 수는 모두 몇 개인가요?`,
+                        solutionX: c,
+                        steps: [`1) ${a}의 배수 ${Math.floor(N / a)}개, ${b}의 배수 ${Math.floor(N / b)}개, 공배수(${lcm(a, b)}의 배수) ${Math.floor(N / lcm(a, b))}개`,
+                                mode ? `2) 합집합 = ${Math.floor(N / a)} + ${Math.floor(N / b)} − ${Math.floor(N / lcm(a, b))} = ${c}` : `2) ${Math.floor(N / a)} − ${Math.floor(N / lcm(a, b))} = ${c}`]
+                    };
+                },
+                () => {
+                    const [a, b, c] = pick([[4, 6, 10], [6, 8, 12], [3, 4, 5], [5, 6, 8], [4, 9, 6], [10, 15, 6]]);
+                    const T = R(500, 1500);
+                    let cnt = 0; for (let t = 1; t <= T; t++) if (t % a === 0 && t % b === 0 && t % c === 0) cnt++;
+                    return {
+                        equationStr: `세 개의 등대가 각각 ${a}초, ${b}초, ${c}초 간격으로 불빛을 냅니다. 0초에 세 등대가 동시에 켜졌다면, 1초부터 ${T}초까지 세 등대가 동시에 켜지는 횟수를 구하세요.`,
+                        solutionX: cnt,
+                        steps: [`1) 동시에 켜지는 간격 = ${a}, ${b}, ${c}의 최소공배수 = ${lcm3(a, b, c)}초`, `2) ${T} ÷ ${lcm3(a, b, c)} 의 몫 = ${cnt}번`]
+                    };
+                },
+                () => {
+                    const g = R(2, 8), k = pick([12, 14, 15, 16, 18, 20, 24, 30]), S = g * k;
+                    let c = 0; for (let A = 1; A < S; A++) if (gcd(A, S - A) === g) c++;
+                    return {
+                        equationStr: `합이 ${S}이고 최대공약수가 ${g}인 두 자연수 (A, B)의 순서쌍의 개수를 구하세요.\n((1, 2)와 (2, 1)은 서로 다른 순서쌍으로 봅니다.)`,
+                        solutionX: c,
+                        steps: [`1) A = ${g}a, B = ${g}b (a, b는 서로소) 로 놓으면 a + b = ${k}`, `2) a + b = ${k} 이면서 a, b가 서로소인 순서쌍의 개수 = ${c}`]
+                    };
                 }
-            } else if (sub === '1-2') {
-                category = "1-2. 최대공약수와 최소공배수";
-                const a = getRandomInt(12, 36);
-                const b = getRandomInt(18, 48);
-                if (Math.random() < 0.5) {
-                    solutionX = gcd(a, b);
-                    equationStr = `두 자연수 ${a}와 ${b}의 [최대공약수]를 구하시오.`;
-                    steps.push(`1) ${a}와 ${b}의 공약수 중 가장 큰 수: ${solutionX}`);
-                } else {
-                    solutionX = lcm(a, b);
-                    equationStr = `두 자연수 ${a}와 ${b}의 [최소공배수]를 구하시오.`;
-                    steps.push(`1) (${a} × ${b}) ÷ 최대공약수(${gcd(a,b)}) = ${solutionX}`);
-                }
-            } else if (sub === '2-1') {
-                category = "2-1. 정수와 유리수 및 절댓값";
-                const x = getRandomInt(-15, -3);
-                const y = getRandomInt(4, 12);
-                solutionX = Math.abs(x) + Math.abs(y);
-                equationStr = `a = ${x}, b = ${y} 일 때, |a| + |b| 의 값을 구하시오.`;
-                steps.push(`1) |${x}| = ${Math.abs(x)}, |${y}| = ${Math.abs(y)}`);
-                steps.push(`2) ${Math.abs(x)} + ${Math.abs(y)} = ${solutionX}`);
-            } else if (sub === '2-2') {
-                category = "2-2. 사칙혼합계산";
-                const a = getRandomInt(-8, -2);
-                const b = getRandomInt(2, 5);
-                const c = getRandomInt(-6, 6, true);
-                solutionX = a * b - c;
-                equationStr = `(${a}) × ${b} - (${c}) 의 값을 계산하시오.`;
-                steps.push(`1) 곱셈 계산: (${a}) × ${b} = ${a * b}`);
-                steps.push(`2) 뺄셈 계산: ${a * b} - (${c}) = ${solutionX}`);
-            } else if (sub === '3-1') {
-                category = "3-1. 문자의 사용과 다항식";
-                const a = getRandomInt(2, 5);
-                const xVal = getRandomInt(-4, 4);
-                const b = getRandomInt(-10, 10, true);
-                solutionX = a * xVal + b;
-                equationStr = `x = ${xVal} 일 때, 식 [ ${formatLinearTerm(a)} ${formatConstant(b)} ] 의 값을 구하시오.`;
-                steps.push(`1) x = ${xVal} 대입: ${a} × (${xVal}) ${formatConstant(b)} = ${solutionX}`);
-            } else if (sub === '3-2') {
-                category = "3-2. 일차방정식의 풀이";
-                const a = getRandomInt(2, 6);
-                solutionX = getRandomInt(-8, 10);
-                const b = getRandomInt(-6, 6, true);
-                const c = a * (solutionX + b);
-                const bSign = b > 0 ? `+ ${b}` : `- ${Math.abs(b)}`;
-                equationStr = `${a}(x ${bSign}) = ${c}`;
-                steps.push(`1) 괄호 전개: ${formatLinearTerm(a)} ${formatConstant(a * b)} = ${c}`);
-                steps.push(`2) 이항 및 정리: ${formatLinearTerm(a)} = ${c - a * b}`);
-                steps.push(`3) x = ${solutionX}`);
-            } else if (sub === '3-3') {
-                category = "3-3. 일차방정식의 활용";
-                const speed = getRandomInt(4, 8) * 10;
-                const hours = getRandomInt(2, 5);
-                solutionX = speed * hours;
-                equationStr = `스파이더맨이 시속 ${speed}km로 ${hours}시간 동안 웹 슈터로 날아갔습니다. 스파이더맨이 이동한 총 거리(km)를 구하시오.`;
-                steps.push(`1) 거리 = 속력 × 시간`);
-                steps.push(`2) 거리 = ${speed} × ${hours} = ${solutionX} km`);
-            } else if (sub === '4-1') {
-                category = "4-1. 좌표평면과 도형 넓이";
-                const w = getRandomInt(3, 8);
-                const h = getRandomInt(3, 8);
-                solutionX = w * h;
-                equationStr = `좌표평면 위 네 점 A(0,0), B(${w},0), C(${w},${h}), D(0,${h})로 이루어진 직사각형의 넓이를 구하시오.`;
-                steps.push(`1) 가로 = ${w}, 세로 = ${h}`);
-                steps.push(`2) 넓이 = ${w} × ${h} = ${solutionX}`);
-            } else {
-                category = "4-2. 정비례와 반비례 활용";
-                const xVal = getRandomInt(2, 6);
-                const yVal = getRandomInt(3, 8);
-                solutionX = xVal * yVal;
-                equationStr = `반비례 관계 y = a/x 의 그래프가 점 (${xVal}, ${yVal})를 지날 때, 상수 a의 값을 구하시오.`;
-                steps.push(`1) y = a/x 에 x=${xVal}, y=${yVal} 대입`);
-                steps.push(`2) a = ${xVal} × ${yVal} = ${solutionX}`);
-            }
+            ]
+        };
 
-            return { category, equationStr, solutionX, steps, instruction, isAIGen: false };
+        // ---------------------------------------------------------------- 2-1 정수와 유리수, 절댓값
+        const B21 = {
+            1: [
+                () => {
+                    const x = R(-15, -3), y = R(4, 12);
+                    return { equationStr: `a = ${x}, b = ${y} 일 때, |a| + |b| 의 값을 구하시오.`, solutionX: Math.abs(x) + Math.abs(y),
+                        steps: [`1) |${x}| = ${-x}, |${y}| = ${y}`, `2) ${-x} + ${y} = ${-x + y}`] };
+                },
+                () => {
+                    const x = R(-15, -3), y = R(4, 12);
+                    return { equationStr: `a = ${x}, b = ${y} 일 때, |a − b| 의 값을 구하시오.`, solutionX: Math.abs(x - y),
+                        steps: [`1) a − b = ${x} − ${y} = ${x - y}`, `2) |${x - y}| = ${Math.abs(x - y)}`] };
+                }
+            ],
+            2: [
+                () => {
+                    const p = R(2, 9), q = R(2, 9);
+                    let best = -Infinity;
+                    for (const x of [p, -p]) for (const y of [q, -q]) best = Math.max(best, x - y);
+                    return { equationStr: `|x| = ${p}, |y| = ${q} 일 때, x − y 의 최댓값을 구하세요.`, solutionX: best,
+                        steps: [`1) x = ±${p}, y = ±${q}`, `2) x − y 가 가장 크려면 x = ${p}, y = ${-q} → ${p} − (${-q}) = ${best}`] };
+                },
+                () => {
+                    const a = R(2, 14), b = R(2, 14);
+                    if ((a + b) % 2) return null;
+                    let m = null; for (let k = -100; k <= 100; k++) if (Math.abs(k - (-a)) === Math.abs(k - b)) m = k;
+                    return { equationStr: `수직선 위의 두 점 A(${-a}), B(${b})에서 같은 거리에 있는 점이 나타내는 수를 구하세요.`, solutionX: m,
+                        steps: [`1) 두 점의 한가운데 = (${-a} + ${b}) ÷ 2 = ${m}`] };
+                },
+                () => {
+                    const n = R(4, 15);
+                    let c = 0; for (let k = -60; k <= 60; k++) if (Math.abs(k) < n) c++;
+                    return { equationStr: `절댓값이 ${n}보다 작은 정수는 모두 몇 개인가요?`, solutionX: c,
+                        steps: [`1) −${n} < x < ${n} 인 정수: −${n - 1}, …, 0, …, ${n - 1}`, `2) 개수 = ${c}`] };
+                }
+            ],
+            3: [
+                () => {
+                    const p = R(2, 9), q = R(2, 9);
+                    if (p === q) return null;
+                    const sums = new Set();
+                    for (const a of [p, -p]) for (const b of [q, -q]) if (a < b) sums.add(a + b);
+                    if (!sums.size) return null;
+                    const ans = [...sums].reduce((s, v) => s + v, 0);
+                    return { equationStr: `두 정수 a, b에 대하여 |a| = ${p}, |b| = ${q} 이고 a < b 일 때, a + b가 가질 수 있는 모든 값의 합을 구하세요.`, solutionX: ans,
+                        steps: [`1) a = ±${p}, b = ±${q} 중 a < b 인 경우만 찾습니다.`, `2) 가능한 a + b 의 값: ${[...sums].join(', ')}`, `3) 합 = ${ans}`] };
+                },
+                () => {
+                    const lo = R(3, 9), hi = R(4, 12);
+                    let s = 0; for (let k = -lo + 1; k <= hi; k++) s += k;
+                    return { equationStr: `${sn(-lo)}보다 크고 ${hi} 이하인 모든 정수의 합을 구하세요.`, solutionX: s,
+                        steps: [`1) 정수: ${-lo + 1}, …, ${hi}`, `2) 절댓값이 같은 수끼리 서로 소거되고 남는 수를 더하면 ${s}`] };
+                },
+                () => {
+                    const lo = R(5, 10), hi = R(6, 12), c = R(3, 5);
+                    let n = 0; for (let k = -lo; k <= hi; k++) if (Math.abs(k) >= c) n++;
+                    return { equationStr: `${sn(-lo)} 이상 ${hi} 이하인 정수 중에서 절댓값이 ${c} 이상인 수는 모두 몇 개인가요?`, solutionX: n,
+                        steps: [`1) 전체 정수 = ${lo + hi + 1}개`, `2) 절댓값이 ${c} 미만인 정수 = ${2 * c - 1}개 → ${lo + hi + 1} − ${2 * c - 1} = ${n}`] };
+                }
+            ],
+            4: [
+                () => {
+                    const three = Math.random() < 0.5;
+                    const pts = new Set(); while (pts.size < (three ? 3 : 2)) pts.add(R(-10, 10));
+                    const arr = [...pts].sort((a, b) => a - b);
+                    let best = Infinity;
+                    for (let x = -40; x <= 40; x++) best = Math.min(best, arr.reduce((s, a) => s + Math.abs(x - a), 0));
+                    const term = (a) => (a === 0 ? '|x|' : `|x${pls(-a)}|`);
+                    return { equationStr: `정수 x에 대하여 ${arr.map(term).join(' + ')} 의 최솟값을 구하세요.`, solutionX: best,
+                        steps: [`1) |x − a|는 수직선에서 x와 a 사이의 거리입니다.`, `2) 거리의 합이 최소가 되는 x는 ${three ? '가운데 수' : '두 수 사이'}입니다.`, `3) 최솟값 = ${best}`] };
+                },
+                () => {
+                    const N = R(4, 12);
+                    let c = 0; for (let a = -N; a <= N; a++) for (let b = -N; b <= N; b++) if (Math.abs(a) + Math.abs(b) === N) c++;
+                    return { equationStr: `|a| + |b| = ${N} 을 만족하는 정수 a, b의 순서쌍 (a, b)의 개수를 구하세요.`, solutionX: c,
+                        steps: [`1) |a| = k (0 ≤ k ≤ ${N}) 이면 |b| = ${N} − k`, `2) 부호까지 따져서 세면 ${c}개`] };
+                },
+                () => {
+                    const n = R(2, 7);
+                    let c = 0; for (let x = -n; x <= n; x++) for (let y = -n; y <= n; y++) if (Math.abs(x) + Math.abs(y) <= n) c++;
+                    return { equationStr: `|x| + |y| ≤ ${n} 을 만족하는 정수 x, y의 순서쌍 (x, y)의 개수를 구하세요.`, solutionX: c,
+                        steps: [`1) |x| + |y| = k (k = 0, 1, …, ${n}) 인 순서쌍의 개수를 모두 더합니다.`, `2) 합계 = ${c}`] };
+                },
+                () => {
+                    const a = R(3, 6), b = R(1, a + 3);
+                    let c = 0; for (let x = -60; x <= 60; x++) if (Math.abs(Math.abs(x) - a) === b) c++;
+                    return { equationStr: `방정식 ||x| − ${a}| = ${b} 의 정수 해의 개수를 구하세요.`, solutionX: c,
+                        steps: [`1) |x| − ${a} = ${b} 또는 |x| − ${a} = −${b}`, `2) |x| = ${a + b} 또는 |x| = ${a - b} (|x| ≥ 0 인 것만 가능)`, `3) 해의 개수 = ${c}`] };
+                }
+            ]
+        };
+
+        // ---------------------------------------------------------------- 2-2 정수와 유리수의 사칙혼합계산
+        function arith(build, maxAbs = 600) {
+            const s = build();
+            let v;
+            try { v = ev(s); } catch (e) { return null; }
+            if (!isInt(v) || Math.abs(v) > maxAbs) return null;
+            return { s, v: Math.round(v) };
         }
+        const B22 = {
+            1: [
+                () => {
+                    const a = R(-8, -2), b = R(2, 5), c = R(-6, 6, true), v = a * b - c;
+                    return { equationStr: `(${a}) × ${b} − ${mn(c)} 의 값을 계산하시오.`, solutionX: v,
+                        steps: [`1) 곱셈: (${a}) × ${b} = ${a * b}`, `2) 뺄셈: ${a * b} − ${mn(c)} = ${v}`] };
+                },
+                () => {
+                    const a = R(2, 9), b = R(2, 6), c = R(2, 6), v = a - b * c;
+                    return { equationStr: `${a} − ${b} × ${c} 의 값을 계산하시오.`, solutionX: v,
+                        steps: [`1) 곱셈 먼저: ${b} × ${c} = ${b * c}`, `2) ${a} − ${b * c} = ${v}`] };
+                }
+            ],
+            2: [
+                () => {
+                    const A = R(2, 9) * rsign(), B = R(2, 12), C = R(2, 12), D = R(2, 6);
+                    const r = arith(() => `${sn(A)} × (${B} − ${C}) ÷ ${D}`);
+                    if (!r) return null;
+                    return { equationStr: `${r.s} 의 값을 계산하시오.`, solutionX: r.v, steps: [`1) 괄호 안 → 곱셈·나눗셈(왼쪽부터) 순서로 계산합니다.`, `2) 답 = ${r.v}`] };
+                },
+                () => {
+                    const a = R(2, 6), b = R(2, 9), c = R(2, 9) * rsign();
+                    const r = arith(() => `(−${a})² − ${b} × ${mn(c)}`);
+                    return { equationStr: `${r.s} 의 값을 계산하시오.`, solutionX: r.v,
+                        steps: [`1) (−${a})² = ${a * a}`, `2) ${b} × ${mn(c)} = ${b * c}`, `3) ${a * a} − ${mn(b * c)} = ${r.v}`] };
+                },
+                () => {
+                    const A = R(5, 20) * rsign(), B = R(3, 15), C = R(3, 15), D = R(2, 6);
+                    const r = arith(() => `${sn(A)} − (${B} − ${C}) × ${D}`);
+                    return { equationStr: `${r.s} 의 값을 계산하시오.`, solutionX: r.v,
+                        steps: [`1) 괄호: ${B} − ${C} = ${B - C}`, `2) 곱셈: ${mn(B - C)} × ${D} = ${(B - C) * D}`, `3) ${sn(A)} − ${mn((B - C) * D)} = ${r.v}`] };
+                },
+                () => {
+                    const a = R(2, 5), b = R(2, 6), c = R(2, 6);
+                    const r = arith(() => `(−${a})³ ÷ ${b} + ${c}²`);
+                    if (!r) return null;
+                    return { equationStr: `${r.s} 의 값을 계산하시오.`, solutionX: r.v,
+                        steps: [`1) (−${a})³ = ${-(a ** 3)}, ${c}² = ${c * c}`, `2) ${-(a ** 3)} ÷ ${b} + ${c * c} = ${r.v}`] };
+                }
+            ],
+            3: [
+                () => {
+                    const A = R(5, 30), B = R(5, 30), C = R(2, 8), D = R(2, 5), E = pick([2, 3, 4, 5, 6]);
+                    if (C === D) return null;
+                    const r = arith(() => `${A} − {${B} − (${C} − ${D})²} ÷ ${E}`);
+                    if (!r) return null;
+                    return { equationStr: `${r.s} 의 값을 계산하시오.`, solutionX: r.v, steps: [`1) 안쪽 괄호부터: (${C} − ${D})² = ${(C - D) ** 2}`, `2) 중괄호 → 나눗셈 → 뺄셈 순서로 계산하면 ${r.v}`] };
+                },
+                () => {
+                    const A = R(5, 30), b = R(2, 4), C = pick([2, 3, 4, 5, 6, 7]), D = R(2, 6), E = R(3, 12), F = R(2, 12);
+                    const r = arith(() => `[${A} − (−${b})³] ÷ ${C} + ${D} × (${E} − ${F})`);
+                    if (!r) return null;
+                    return { equationStr: `${r.s} 의 값을 계산하시오.`, solutionX: r.v, steps: [`1) (−${b})³ = ${-(b ** 3)}`, `2) 대괄호 안: ${A} − (${-(b ** 3)}) = ${A + b ** 3}`, `3) 나머지 연산을 이어서 계산하면 ${r.v}`] };
+                },
+                () => {
+                    const a = R(2, 5), B = R(2, 6), C = R(8, 60), D = R(5, 12), E = R(2, 4);
+                    const r = arith(() => `(−${a})² × ${B} − ${C} ÷ (${D} − ${E})`);
+                    if (!r) return null;
+                    return { equationStr: `${r.s} 의 값을 계산하시오.`, solutionX: r.v, steps: [`1) (−${a})² × ${B} = ${a * a * B}`, `2) ${C} ÷ (${D} − ${E}) = ${C / (D - E)}`, `3) ${a * a * B} − ${C / (D - E)} = ${r.v}`] };
+                }
+            ],
+            4: [
+                () => {
+                    const N = R(20, 100);
+                    let s = 0; for (let i = 1; i <= N; i++) s += (i % 2 ? -1 : 1) * i;
+                    return { equationStr: `(−1)¹ × 1 + (−1)² × 2 + (−1)³ × 3 + … + (−1)${sup(N)} × ${N} 의 값을 구하세요.`, solutionX: s,
+                        steps: [`1) 홀수 항은 −, 짝수 항은 +: −1 + 2 − 3 + 4 − … `, `2) 이웃한 두 항씩 묶으면 +1이 됩니다.`, `3) 값 = ${s}`] };
+                },
+                () => {
+                    const m = R(-6, 6, true), n = R(-6, 6, true), k = R(-6, 6, true);
+                    const star = (a, b) => a * b - a - b;
+                    const ans = star(star(m, n), k);
+                    return { equationStr: `두 수 a, b에 대하여 a ★ b = a × b − a − b 로 약속할 때, (${mn(m)} ★ ${mn(n)}) ★ ${mn(k)} 의 값을 구하세요.`, solutionX: ans,
+                        steps: [`1) ${mn(m)} ★ ${mn(n)} = ${m * n} − ${mn(m)} − ${mn(n)} = ${star(m, n)}`, `2) ${star(m, n)} ★ ${mn(k)} = ${ans}`] };
+                },
+                () => {
+                    const N = pick([10, 12, 14, 16, 18, 20]);
+                    let s = 0; for (let i = 1; i <= N; i++) s += (i % 2 ? 1 : -1) * i * i;
+                    return { equationStr: `1² − 2² + 3² − 4² + … + 9² − 10² ${N > 10 ? `+ … − ${N}²` : ''} 의 값을 구하세요.`.replace('  ', ' '), solutionX: s,
+                        steps: [`1) 이웃한 두 항: (2k−1)² − (2k)² = −(4k − 1)`, `2) 모두 더하면 −(1 + 2 + … + ${N}) = ${s}`] };
+                }
+            ]
+        };
+
+        // ---------------------------------------------------------------- 3-1 문자의 사용과 식의 계산
+        const B31 = {
+            1: [
+                () => {
+                    const a = R(2, 5), x = R(-4, 4), b = R(-10, 10, true), v = a * x + b;
+                    return { equationStr: `x = ${x} 일 때, 식 [ ${lin(a)}${pls(b)} ] 의 값을 구하시오.`, solutionX: v,
+                        steps: [`1) x = ${x} 대입: ${a} × (${x})${pls(b)} = ${v}`] };
+                },
+                () => {
+                    const a = R(2, 5), b = R(2, 5), c = R(-8, 8, true), x = R(-4, 4), y = R(-4, 4);
+                    const e = `${lin(a)} − ${b}y${pls(c)}`, v = ev(e, { x, y });
+                    return { equationStr: `x = ${x}, y = ${y} 일 때, 식 [ ${e} ] 의 값을 구하시오.`, solutionX: v,
+                        steps: [`1) x = ${x}, y = ${y} 를 대입합니다.`, `2) 값 = ${v}`] };
+                }
+            ],
+            2: [
+                () => {
+                    const p = R(2, 5), q = R(2, 5), a = R(1, 5), c = R(1, 5), b = R(-6, 6), d = R(-6, 6), k = R(-5, 5);
+                    const e = `${p}(${linC(a, b)}) − ${q}(${linC(c, d)})`, v = ev(e, { x: k });
+                    return { equationStr: `x = ${sn(k)} 일 때, 식 ${e} 의 값을 구하세요.`, solutionX: v,
+                        steps: [`1) 괄호를 풀어 간단히 정리합니다.`, `2) x = ${sn(k)} 를 대입하면 ${v}`] };
+                },
+                () => {
+                    const a = R(2, 8) * 100, b = R(3, 9) * 100, x = R(2, 6), y = R(1, 5);
+                    const total = a * x + b * y, pay = Math.ceil((total + 1) / 1000) * 1000;
+                    return { equationStr: `한 자루에 ${a}원인 연필 ${x}자루와 한 개에 ${b}원인 지우개 ${y}개를 사고 ${pay}원을 냈습니다. 거스름돈은 모두 몇 원인가요?`, solutionX: pay - total,
+                        steps: [`1) 물건값 = ${a} × ${x} + ${b} × ${y} = ${total}원`, `2) 거스름돈 = ${pay} − ${total} = ${pay - total}원`] };
+                },
+                () => {
+                    const a = R(2, 5), c = R(2, 5), k = R(-5, 6), v = R(-5, 8);
+                    const b = c * v - a * k;
+                    const e = `(${linC(a, b)}) ÷ ${c}`;
+                    return { equationStr: `x = ${sn(k)} 일 때, 식 ${e} 의 값을 구하세요.`, solutionX: v,
+                        steps: [`1) 분자에 대입: ${a} × (${k})${pls(b)} = ${a * k + b}`, `2) ${a * k + b} ÷ ${c} = ${v}`] };
+                }
+            ],
+            3: [
+                () => {
+                    const p = R(2, 5), q = R(2, 5), a = R(1, 6), c = R(1, 6), b = R(-6, 6), d = R(-6, 6);
+                    const e = `${p}(${linC(a, b)}) − ${q}(${linC(c, d)})`;
+                    const f0 = ev(e, { x: 0 }), f1 = ev(e, { x: 1 });
+                    const m = p * a - q * c, n = p * b - q * d;
+                    if (n !== f0 || m + n !== f1) return null;
+                    return { equationStr: `식 ${e} 을(를) 간단히 하면 mx + n 입니다. m + n 의 값을 구하세요.`, solutionX: m + n,
+                        steps: [`1) x의 계수 m = ${p}×${a} − ${q}×${c} = ${m}`, `2) 상수항 n = ${p}×${mn(b)} − ${q}×${mn(d)} = ${n}`, `3) m + n = ${m + n}`] };
+                },
+                () => {
+                    const a = R(1, 5), b = R(-6, 6), c = R(-4, 6), d = R(-8, 8), k = R(-4, 5);
+                    const A = linC(a, b), B = linC(c, d);
+                    const ans = ev(B, { x: k }) - ev(A, { x: k });
+                    return { equationStr: `어떤 식에 (${A})을(를) 더하면 (${B})이(가) 됩니다. x = ${sn(k)} 일 때, 어떤 식의 값을 구하세요.`, solutionX: ans,
+                        steps: [`1) 어떤 식 = (${B}) − (${A}) = ${linC(c - a, d - b)}`, `2) x = ${sn(k)} 대입 → ${ans}`] };
+                },
+                () => {
+                    const pat = pick([{ nm: '정사각형', f: 4, s: 3 }, { nm: '정삼각형', f: 3, s: 2 }, { nm: '정오각형', f: 5, s: 4 }, { nm: '정육각형', f: 6, s: 5 }]);
+                    const n0 = R(8, 40), K = pat.f + (n0 - 1) * pat.s;
+                    let ans = null; for (let n = 1; n <= 300; n++) if (pat.f + (n - 1) * pat.s === K) ans = n;
+                    return { equationStr: `성냥개비로 ${pat.nm}을 한 줄로 이어 붙여 만듭니다. ${pat.nm} 1개를 만드는 데 ${pat.f}개, 2개는 ${pat.f + pat.s}개, 3개는 ${pat.f + 2 * pat.s}개의 성냥개비가 필요합니다. 성냥개비 ${K}개를 모두 사용하면 ${pat.nm}을 몇 개 만들 수 있나요?`, solutionX: ans,
+                        steps: [`1) ${pat.nm}이 n개일 때 성냥개비 수 = ${pat.f} + ${pat.s}(n − 1) = ${pat.s}n + ${pat.f - pat.s}`, `2) ${pat.s}n + ${pat.f - pat.s} = ${K} → n = ${ans}`] };
+                }
+            ],
+            4: [
+                () => {
+                    const p = R(2, 4), c = R(2, 5), q = R(2, 5), b = R(-6, 6), d = R(-6, 6);
+                    const k0 = (q * c) / p;
+                    if (!isInt(k0) || k0 === 0) return null;
+                    const e = `${p}(kx${pls(b)}) − ${q}(${linC(c, d)})`;
+                    const cand = [];
+                    for (let k = -60; k <= 60; k++) {
+                        const f = (x) => ev(e, { k, x });
+                        const v0 = f(0);
+                        if ([1, 2, 3].every(x => Math.abs(f(x) - v0) < 1e-9)) cand.push(k);
+                    }
+                    if (cand.length !== 1) return null;
+                    return { equationStr: `식 ${e} 을(를) 간단히 했을 때, x의 값에 관계없이 항상 일정한 값을 가지도록 하는 상수 k의 값을 구하세요.`, solutionX: cand[0],
+                        steps: [`1) x의 계수 = ${p}k − ${q}×${c} = ${p}k − ${q * c}`, `2) x의 값에 관계없이 일정하려면 x의 계수가 0 → ${p}k = ${q * c}`, `3) k = ${cand[0]}`] };
+                },
+                () => {
+                    const a = R(2, 5), b = R(-3, 5), N = R(10, 30);
+                    let s = 0; for (let x = 1; x <= N; x++) s += a * x + b;
+                    return { equationStr: `일차식 ${linC(a, b)} 의 x에 1, 2, 3, …, ${N}을 차례로 대입하여 얻은 ${N}개의 값의 합을 구하세요.`, solutionX: s,
+                        steps: [`1) 합 = ${a}(1 + 2 + … + ${N})${b ? ` ${b > 0 ? '+' : '−'} ${Math.abs(b)}×${N}` : ''}`, `2) = ${a}×${N * (N + 1) / 2}${pls(b * N)} = ${s}`] };
+                },
+                () => {
+                    const a0 = R(-5, 6, true), b0 = R(-9, 9), k = R(6, 15);
+                    const p = 2 * a0 + b0, q = 5 * a0 + b0;
+                    return { equationStr: `일차식 ax + b 의 x = 2 일 때의 값이 ${sn(p)}, x = 5 일 때의 값이 ${sn(q)} 입니다. x = ${k} 일 때의 값을 구하세요.`, solutionX: k * a0 + b0,
+                        steps: [`1) 2a + b = ${sn(p)}, 5a + b = ${sn(q)} → 3a = ${q - p} → a = ${a0}`, `2) b = ${sn(b0)}`, `3) x = ${k} 대입: ${a0}×${k}${pls(b0)} = ${k * a0 + b0}`] };
+                }
+            ]
+        };
+
+        // ---------------------------------------------------------------- 3-2 일차방정식의 풀이
+        const B32 = {
+            1: [
+                () => {
+                    const a = R(2, 6), x0 = R(-8, 10), b = R(-6, 6, true), c = a * (x0 + b);
+                    return { equationStr: `${a}(x${pls(b)}) = ${c}`, solutionX: x0,
+                        steps: [`1) 괄호 전개: ${lin(a)}${pls(a * b)} = ${c}`, `2) 이항 및 정리: ${lin(a)} = ${c - a * b}`, `3) x = ${x0}`] };
+                }
+            ],
+            2: [
+                () => {
+                    const x0 = R(-8, 10), a = R(2, 9), c = R(1, 9), b = R(-9, 9), d = a * x0 + b - c * x0;
+                    if (a === c || Math.abs(d) > 40) return null;
+                    const L = linC(a, b), Rr = linC(c, d);
+                    if (solveOne(L, Rr) !== x0) return null;
+                    return { equationStr: `${L} = ${Rr}`, solutionX: x0,
+                        steps: [`1) x가 있는 항은 왼쪽, 상수항은 오른쪽으로 이항합니다.`, `2) ${lin(a - c)} = ${d - b}`, ...(a - c === 1 ? [] : [`3) x = ${x0}`])] };
+                },
+                () => {
+                    const x0 = R(-6, 8), p = R(2, 4), a = R(1, 4), b = R(-5, 5), q = R(1, 9), r = R(1, 4);
+                    const Lv = p * (a * x0 + b) - q, s = Lv - r * x0;
+                    if (p * a === r || Math.abs(s) > 40) return null;
+                    const L = `${p}(${linC(a, b)})${pls(-q)}`, Rr = linC(r, s);
+                    if (solveOne(L, Rr) !== x0) return null;
+                    return { equationStr: `${L} = ${Rr}`, solutionX: x0,
+                        steps: [`1) 분배법칙으로 괄호를 풉니다.`, `2) 양변을 정리하면 ${lin(p * a - r)} = ${s - (p * b - q)}`, `3) x = ${x0}`] };
+                },
+                () => {
+                    const x0 = R(-8, 10), A = R(1, 9), C = R(1, 9), B = R(-20, 20);
+                    const D = A * x0 + B - C * x0;
+                    if (A === C || Math.abs(D) > 60) return null;
+                    const L = `${dec(A)}x${decPls(B)}`, Rr = `${dec(C)}x${decPls(D)}`;
+                    if (solveOne(L, Rr) !== x0) return null;
+                    return { equationStr: `${L} = ${Rr}`, solutionX: x0,
+                        steps: [`1) 양변에 10을 곱해 소수를 없앱니다: ${lin(A)}${pls(B)} = ${lin(C)}${pls(D)}`, `2) ${lin(A - C)} = ${D - B}`, ...(A - C === 1 ? [] : [`3) x = ${x0}`])] };
+                }
+            ],
+            3: [
+                () => {
+                    const p = pick([2, 3, 4, 5, 6]), q = pick([2, 3, 4, 5, 6]);
+                    if (p === q) return null;
+                    const x0 = R(-6, 9), u = R(-4, 6), v = R(-4, 6);
+                    const a = p * u - x0, e = q * v - x0;
+                    if (Math.abs(a) > 20 || Math.abs(e) > 20) return null;
+                    const L = `(x${pls(a)}) ÷ ${p} − (x${pls(e)}) ÷ ${q}`, Rr = `${u - v}`;
+                    if (solveOne(L, Rr) !== x0) return null;
+                    return { equationStr: `${L} = ${Rr}`, solutionX: x0,
+                        steps: [`1) 양변에 ${p}${jWa(p)} ${q}의 최소공배수 ${lcm(p, q)}${jEul(lcm(p, q))} 곱해 분모를 없앱니다.`, `2) 괄호를 풀어 정리합니다.`, `3) x = ${x0}`] };
+                },
+                () => {
+                    const x0 = R(-6, 9), a = R(2, 4), b = R(2, 4), c = R(-5, 5), d = R(-6, 6);
+                    const e = a * (b * (x0 + c) - d);
+                    const L = `${a}{${b}(x${pls(c)})${pls(-d)}}`;
+                    if (solveOne(L, `${e}`) !== x0) return null;
+                    return { equationStr: `${L} = ${e}`, solutionX: x0,
+                        steps: [`1) 바깥쪽부터 풉니다: ${b}(x${pls(c)})${pls(-d)} = ${e / a}`, `2) ${b}(x${pls(c)}) = ${e / a + d}`, `3) x = ${x0}`] };
+                }
+            ],
+            4: [
+                () => {
+                    const twoX = Math.random() < 0.5;
+                    if (twoX) {
+                        const a = R(2, 14), b = R(1, 14);
+                        if ((a + b) % 2) return null;
+                        let s = 0; for (let x = -200; x <= 200; x++) if (Math.abs(2 * x - a) === b) s += x;
+                        return { equationStr: `방정식 |2x${pls(-a)}| = ${b} 의 모든 해의 합을 구하세요.`, solutionX: s,
+                            steps: [`1) 2x${pls(-a)} = ${b} 또는 2x${pls(-a)} = ${-b}`, `2) x = ${(a + b) / 2} 또는 x = ${(a - b) / 2}`, `3) 해의 합 = ${s}`] };
+                    }
+                    const a = R(-8, 10), b = R(1, 9);
+                    let s = 0; for (let x = -200; x <= 200; x++) if (Math.abs(x - a) === b) s += x;
+                    return { equationStr: `방정식 |x${pls(-a)}| = ${b} 의 모든 해의 합을 구하세요.`, solutionX: s,
+                        steps: [`1) x${pls(-a)} = ${b} 또는 x${pls(-a)} = ${-b}`, `2) x = ${a + b} 또는 x = ${a - b}`, `3) 해의 합 = ${s}`] };
+                },
+                () => {
+                    const a0 = R(-9, 9), k = R(-4, 5, true), p = R(-5, 6), q = R(-8, 8), r = R(-4, 6);
+                    const s = (a0 + p) * k + q - r * k;
+                    if (Math.abs(s) > 40) return null;
+                    const L = `(a${pls(p)})x${pls(q)}`, Rr = `${linC(r, s)}`;
+                    const sol = solveOne(L, Rr, { v: 'a', vars: { x: k }, lo: -100, hi: 100 });
+                    if (sol !== a0) return null;
+                    return { equationStr: `x에 대한 방정식 ${L} = ${Rr} 의 해가 x = ${k} 일 때, 상수 a의 값을 구하세요.`, solutionX: a0,
+                        steps: [`1) 해가 x = ${k} 이므로 대입합니다: (a${pls(p)}) × (${k})${pls(q)} = ${r} × (${k})${pls(s)}`, `2) a에 대한 일차방정식으로 풀면 a = ${a0}`] };
+                },
+                () => {
+                    const N = pick([12, 18, 20, 24, 30, 36, 48, 60]);
+                    let c = 0; for (let a = -N; a <= N; a++) if (a !== 0 && N % a === 0 && N / a > 0) c++;
+                    return { equationStr: `x에 대한 일차방정식 ax = ${N} 의 해가 자연수가 되도록 하는 정수 a의 개수를 구하세요.`, solutionX: c,
+                        steps: [`1) x = ${N}/a 가 자연수이려면 a는 ${N}의 (양의) 약수여야 합니다.`, `2) ${N}의 약수의 개수 = ${c}`] };
+                },
+                () => {
+                    const x0 = R(-5, 8), p = R(2, 5), r = R(1, 4);
+                    if (p === r) return null;
+                    const q1 = R(-9, 9), s1 = p * x0 + q1 - r * x0;
+                    const t = R(1, 5), q2 = R(-9, 9), a0 = R(-6, 8, true), s2 = a0 * x0 + q2 - t * x0;
+                    if (Math.abs(s1) > 30 || Math.abs(s2) > 30 || a0 === t) return null;
+                    const E1L = linC(p, q1), E1R = linC(r, s1), E2L = `ax${pls(q2)}`, E2R = linC(t, s2);
+                    if (solveOne(E1L, E1R) !== x0) return null;
+                    if (solveOne(E2L, E2R, { v: 'a', vars: { x: x0 }, lo: -100, hi: 100 }) !== a0) return null;
+                    return { equationStr: `두 방정식  ${E1L} = ${E1R}  과  ${E2L} = ${E2R}  의 해가 서로 같을 때, 상수 a의 값을 구하세요.`, solutionX: a0,
+                        steps: [`1) 첫 번째 방정식의 해: x = ${x0}`, `2) 두 번째 방정식에 x = ${x0} 를 대입합니다.`, `3) a = ${a0}`] };
+                }
+            ]
+        };
+
+        // ---------------------------------------------------------------- 3-3 일차방정식의 활용
+        const B33 = {
+            1: [
+                () => {
+                    const speed = R(4, 8) * 10, hours = R(2, 5);
+                    return { equationStr: `스파이더맨이 시속 ${speed}km로 ${hours}시간 동안 웹 슈터로 날아갔습니다. 스파이더맨이 이동한 총 거리(km)를 구하시오.`, solutionX: speed * hours,
+                        steps: [`1) 거리 = 속력 × 시간`, `2) 거리 = ${speed} × ${hours} = ${speed * hours} km`] };
+                },
+                () => {
+                    const a = R(2, 9), b = R(2, 5), x0 = R(2, 30), c = (x0 + a) * b;
+                    const x = solveOne(`(x + ${a}) × ${b}`, `${c}`);
+                    if (x !== x0) return null;
+                    return { equationStr: `어떤 수에 ${a}${jEul(a)} 더한 뒤 ${b}배 하였더니 ${c}가 되었습니다. 어떤 수를 구하세요.`, solutionX: x0,
+                        steps: [`1) 어떤 수를 x라 하면 (x + ${a}) × ${b} = ${c}`, `2) x + ${a} = ${c / b} → x = ${x0}`] };
+                }
+            ],
+            2: [
+                () => {
+                    const mode = pick(['int', 'even', 'odd']);
+                    let x0, S, expr, name, off;
+                    if (mode === 'int') { x0 = R(5, 40); off = [0, 1, 2]; name = '연속하는 세 자연수'; }
+                    else if (mode === 'even') { x0 = R(3, 20) * 2; off = [0, 2, 4]; name = '연속하는 세 짝수'; }
+                    else { x0 = R(2, 20) * 2 + 1; off = [0, 2, 4]; name = '연속하는 세 홀수'; }
+                    S = 3 * x0 + off[1] + off[2];
+                    expr = `x + (x + ${off[1]}) + (x + ${off[2]})`;
+                    const x = solveOne(expr, `${S}`);
+                    if (x !== x0) return null;
+                    return { equationStr: `${name}의 합이 ${S}일 때, 세 수 중 가장 큰 수를 구하세요.`, solutionX: x + off[2],
+                        steps: [`1) 가장 작은 수를 x라 하면 ${expr} = ${S}`, `2) 3x + ${off[1] + off[2]} = ${S} → x = ${x0}`, `3) 가장 큰 수 = ${x0 + off[2]}`] };
+                },
+                () => {
+                    const k = pick([2, 3]), b = R(8, 14), x0 = R(2, 10), a = k * (b + x0) - x0;
+                    if (a > 60) return null;
+                    const x = solveOne(`${a} + x`, `${k}(${b} + x)`, { lo: 0, hi: 100 });
+                    if (x !== x0) return null;
+                    return { equationStr: `현재 아버지의 나이는 ${a}세, 아들의 나이는 ${b}세입니다. 아버지의 나이가 아들의 나이의 ${k}배가 되는 것은 몇 년 후인가요?`, solutionX: x0,
+                        steps: [`1) x년 후: ${a} + x = ${k}(${b} + x)`, `2) ${a - k * b} = ${k - 1}x → x = ${x0}`] };
+                },
+                () => {
+                    const x0 = R(8, 30), a = R(2, 5), c = a + R(1, 3), b = R(1, 9), d = (c - a) * x0 - b;
+                    if (d <= 0 || d > 60) return null;
+                    const x = solveOne(`${a}x + ${b}`, `${c}x − ${d}`, { lo: 1, hi: 200 });
+                    if (x !== x0) return null;
+                    return { equationStr: `사탕을 학생들에게 ${a}개씩 나누어 주면 ${b}개가 남고, ${c}개씩 나누어 주면 ${d}개가 부족합니다. 학생은 모두 몇 명인가요?`, solutionX: x0,
+                        steps: [`1) 학생 수를 x라 하면 사탕 수는 ${a}x + ${b} = ${c}x − ${d}`, `2) ${c - a}x = ${b + d} → x = ${x0}`] };
+                },
+                () => {
+                    const x0 = R(3, 12), y0 = R(3, 12), N = x0 + y0, M = 500 * x0 + 100 * y0;
+                    const x = solveOne(`500x + 100(${N} − x)`, `${M}`, { lo: 0, hi: N });
+                    if (x !== x0) return null;
+                    return { equationStr: `100원짜리 동전과 500원짜리 동전이 모두 ${N}개 있고, 금액은 모두 ${M}원입니다. 500원짜리 동전은 몇 개인가요?`, solutionX: x0,
+                        steps: [`1) 500원짜리를 x개라 하면 100원짜리는 (${N} − x)개`, `2) 500x + 100(${N} − x) = ${M} → x = ${x0}`] };
+                }
+            ],
+            3: [
+                () => {
+                    const [v1, v2] = pick([[4, 6], [3, 6], [5, 10], [6, 12], [4, 12], [3, 4]]);
+                    const D = R(2, 15), t = (60 * D * (v2 - v1)) / (v1 * v2);
+                    if (!isInt(t) || t > 120 || t < 5) return null;
+                    const x = solveOne(`x ÷ ${v1} − x ÷ ${v2}`, `${t} ÷ 60`, { lo: 1, hi: 300 });
+                    if (x !== D) return null;
+                    return { equationStr: `집에서 학교까지 시속 ${v1}km로 걸어가면 시속 ${v2}km로 달려가는 것보다 ${t}분 더 걸립니다. 집에서 학교까지의 거리는 몇 km인가요?`, solutionX: D,
+                        steps: [`1) 거리를 x km라 하면 x ÷ ${v1} − x ÷ ${v2} = ${t}/60 (시간)`, `2) 양변에 ${lcm(v1, v2)}${jEul(lcm(v1, v2))} 곱해 풀면 x = ${D}`] };
+                },
+                () => {
+                    const [a, b] = pick([[12, 6], [6, 3], [10, 15], [20, 30], [12, 24], [15, 30], [8, 8], [30, 60], [12, 12], [10, 40], [20, 5]]);
+                    const x = solveOne(`x ÷ ${a} + x ÷ ${b}`, '1', { lo: 1, hi: 200 });
+                    if (x === null) return null;
+                    return { equationStr: `어떤 일을 하는 데 A는 혼자서 ${a}일, B는 혼자서 ${b}일이 걸립니다. 두 사람이 함께 하면 이 일을 끝내는 데 며칠이 걸리나요?`, solutionX: x,
+                        steps: [`1) 전체 일의 양을 1이라 하면 A는 하루에 1/${a}, B는 하루에 1/${b}`, `2) x ÷ ${a} + x ÷ ${b} = 1 → x = ${x}`] };
+                },
+                () => {
+                    const a = pick([10, 12, 15, 20]), b = pick([4, 5, 6, 8]);
+                    if (a <= b) return null;
+                    const k = R(15, 40), W = b * k;
+                    const x = solveOne(`${a} ÷ 100 × ${W}`, `${b} ÷ 100 × (${W} + x)`, { lo: 1, hi: 2000 });
+                    if (x !== (a - b) * k) return null;
+                    return { equationStr: `${a}%의 소금물 ${W}g에 물을 몇 g 넣으면 ${b}%의 소금물이 되나요?`, solutionX: x,
+                        steps: [`1) 물을 넣어도 소금의 양은 변하지 않습니다.`, `2) ${a}/100 × ${W} = ${b}/100 × (${W} + x)`, `3) x = ${x}`] };
+                },
+                () => {
+                    const v1 = R(40, 80), v2 = v1 - R(10, 30), t0 = R(4, 12), same = Math.random() < 0.5;
+                    if (v2 <= 10) return null;
+                    const L = same ? (v1 - v2) * t0 : (v1 + v2) * t0;
+                    const x = solveOne(same ? `(${v1} − ${v2}) x` : `(${v1} + ${v2}) x`, `${L}`, { lo: 1, hi: 300 });
+                    if (x !== t0) return null;
+                    return { equationStr: `둘레가 ${L}m인 원형 연못 둘레를 두 사람 A, B가 같은 지점에서 동시에 출발하여 ${same ? '같은' : '서로 반대'} 방향으로 돕니다. A는 분속 ${v1}m, B는 분속 ${v2}m로 걸을 때, 처음으로 다시 만나는 것은 출발한 지 몇 분 후인가요?`, solutionX: t0,
+                        steps: [same ? `1) 같은 방향: 두 사람이 간 거리의 차가 연못 둘레 → (${v1} − ${v2})x = ${L}` : `1) 반대 방향: 두 사람이 간 거리의 합이 연못 둘레 → (${v1} + ${v2})x = ${L}`, `2) x = ${t0}`] };
+                },
+                () => {
+                    const [a, b] = pick([[20, 10], [30, 20], [50, 30], [40, 20], [30, 10]]);
+                    const C0 = R(10, 80) * 1000, c = (C0 * ((100 + a) * (100 - b) - 10000)) / 10000;
+                    if (!isInt(c)) return null;
+                    const sols = [];
+                    for (let C = 100; C <= 200000; C += 100) if (C * (100 + a) * (100 - b) - 10000 * C === 10000 * c) sols.push(C);
+                    if (sols.length !== 1 || sols[0] !== C0) return null;
+                    return { equationStr: `원가에 ${a}%의 이익을 붙여 정가를 정했다가, 정가의 ${b}%를 할인하여 팔았더니 ${c}원의 이익이 생겼습니다. 이 물건의 원가는 얼마인가요?`, solutionX: C0,
+                        steps: [`1) 원가를 x원이라 하면 정가 = x × ${(100 + a) / 100}, 판매가 = 정가 × ${(100 - b) / 100}`, `2) 이익 = 판매가 − x = ${c}`, `3) x = ${C0}`] };
+                },
+                () => {
+                    const n = R(15, 30), a = R(3, 5), b = R(1, 3), x0 = R(8, n - 2), S = a * x0 - b * (n - x0);
+                    const x = solveOne(`${a}x − ${b}(${n} − x)`, `${S}`, { lo: 0, hi: n });
+                    if (x !== x0) return null;
+                    return { equationStr: `총 ${n}문제인 퀴즈에서 맞히면 ${a}점을 얻고 틀리면 ${b}점을 잃습니다. 모든 문제를 풀어 ${S}점을 받았다면, 맞힌 문제는 몇 개인가요?`, solutionX: x0,
+                        steps: [`1) 맞힌 문제를 x개라 하면 틀린 문제는 (${n} − x)개`, `2) ${a}x − ${b}(${n} − x) = ${S} → x = ${x0}`] };
+                }
+            ],
+            4: [
+                () => {
+                    const v1 = pick([40, 50, 60, 70, 80]), v2 = v1 + pick([10, 20, 30, 40]), x0 = R(4, 20);
+                    if (((v2 - v1) * x0) % v1 !== 0) return null;
+                    const t = ((v2 - v1) * x0) / v1;
+                    const x = solveOne(`${v1}(x + ${t})`, `${v2}x`, { lo: 1, hi: 500 });
+                    if (x !== x0) return null;
+                    return { equationStr: `형이 분속 ${v1}m로 집에서 출발한 지 ${t}분 후에 동생이 같은 길을 따라 분속 ${v2}m로 출발했습니다. 동생이 형을 따라잡는 지점은 집에서 몇 m 떨어져 있나요?`, solutionX: v2 * x0,
+                        steps: [`1) 동생이 출발한 뒤 x분 만에 따라잡는다고 하면 ${v1}(x + ${t}) = ${v2}x`, `2) x = ${x0}분`, `3) 거리 = ${v2} × ${x0} = ${v2 * x0}m`] };
+                },
+                () => {
+                    const a = R(1, 7), b = R(a + 1, 9), S = a + b, d = 9 * (b - a);
+                    const hits = [];
+                    for (let x = 1; x <= 9; x++) {
+                        const y = S - x; if (y < 0 || y > 9) continue;
+                        if ((10 * y + x) - (10 * x + y) === d) hits.push(10 * x + y);
+                    }
+                    if (hits.length !== 1) return null;
+                    return { equationStr: `십의 자리 숫자와 일의 자리 숫자의 합이 ${S}인 두 자리 자연수가 있습니다. 이 수의 십의 자리 숫자와 일의 자리 숫자를 바꾸어 만든 수는 처음 수보다 ${d}만큼 큽니다. 처음 수를 구하세요.`, solutionX: hits[0],
+                        steps: [`1) 십의 자리를 x라 하면 일의 자리는 (${S} − x)`, `2) 바꾼 수 − 처음 수 = ${d} → 9(일의 자리 − 십의 자리) = ${d}`, `3) 처음 수 = ${hits[0]}`] };
+                },
+                () => {
+                    const v = R(10, 25), x0 = R(5, 20) * 10, t1 = R(15, 40), t2 = t1 + R(5, 20);
+                    const A = v * t1 - x0, B = v * t2 - x0;
+                    if (A < 100 || B < 100) return null;
+                    const x = solveOne(`(${A} + x) ÷ ${t1}`, `(${B} + x) ÷ ${t2}`, { lo: 1, hi: 1000 });
+                    if (x !== x0) return null;
+                    return { equationStr: `일정한 속력으로 달리는 열차가 길이 ${A}m의 터널을 완전히 통과하는 데 ${t1}초, 길이 ${B}m의 철교를 완전히 통과하는 데 ${t2}초가 걸렸습니다. 이 열차의 길이는 몇 m인가요?`, solutionX: x0,
+                        steps: [`1) 열차 길이를 x라 하면 (이동 거리) = (구조물 길이) + x`, `2) 속력이 같으므로 (${A} + x) ÷ ${t1} = (${B} + x) ÷ ${t2}`, `3) x = ${x0}`] };
+                },
+                () => {
+                    const a = pick([4, 5, 8, 10]), b = pick([15, 20, 25, 30]), c = R(a + 2, b - 2), k = R(1, 6);
+                    const A = (b - c) * k * 10, x0 = (c - a) * k * 10;
+                    const x = solveOne(`${a} × ${A} + ${b} × x`, `${c} × (${A} + x)`, { lo: 1, hi: 2000 });
+                    if (x !== x0) return null;
+                    return { equationStr: `${a}%의 소금물 ${A}g에 ${b}%의 소금물을 섞어 ${c}%의 소금물을 만들려고 합니다. ${b}%의 소금물은 몇 g 섞어야 하나요?`, solutionX: x0,
+                        steps: [`1) 섞는 ${b}% 소금물을 x g이라 하면 소금의 양은 변하지 않습니다.`, `2) ${a}/100 × ${A} + ${b}/100 × x = ${c}/100 × (${A} + x)`, `3) x = ${x0}`] };
+                }
+            ]
+        };
+
+        // ---------------------------------------------------------------- 4-1 좌표평면과 도형의 넓이
+        const B41 = {
+            1: [
+                () => {
+                    const w = R(3, 8), h = R(3, 8);
+                    return { equationStr: `좌표평면 위 네 점 A(0,0), B(${w},0), C(${w},${h}), D(0,${h})${jRo(h)} 이루어진 직사각형의 넓이를 구하시오.`, solutionX: w * h,
+                        steps: [`1) 가로 = ${w}, 세로 = ${h}`, `2) 넓이 = ${w} × ${h} = ${w * h}`] };
+                },
+                () => {
+                    const w = R(2, 5) * 2, h = R(3, 8);
+                    return { equationStr: `좌표평면 위 세 점 A(0,0), B(${w},0), C(${w},${h})${jEul(h)} 꼭짓점으로 하는 삼각형 ABC의 넓이를 구하시오.`, solutionX: (w * h) / 2,
+                        steps: [`1) 밑변 AB = ${w}, 높이 BC = ${h}`, `2) 넓이 = ${w} × ${h} ÷ 2 = ${(w * h) / 2}`] };
+                }
+            ],
+            2: [
+                () => {
+                    const a = R(1, 6), b = R(1, 6), c = R(-4, 6), h = R(2, 8);
+                    const P = [[-a, 0], [b, 0], [c, h]], A2 = area2(P);
+                    if (A2 % 2) return null;
+                    return { equationStr: `좌표평면 위의 세 점 A${pt(P[0])}, B${pt(P[1])}, C${pt(P[2])}${jRo(h)} 이루어진 삼각형 ABC의 넓이를 구하세요.`, solutionX: A2 / 2,
+                        steps: [`1) 밑변 AB = ${a + b} (x축 위), 높이 = C의 y좌표 = ${h}`, `2) 넓이 = ${a + b} × ${h} ÷ 2 = ${A2 / 2}`] };
+                },
+                () => {
+                    const a = R(1, 7) * rsign(), b = R(1, 7) * rsign();
+                    const P = [[a, b], [-a, -b], [-a, b]], A2 = area2(P);
+                    return { equationStr: `점 P${pt([a, b])}의 원점에 대한 대칭점을 Q, y축에 대한 대칭점을 R이라 할 때, 삼각형 PQR의 넓이를 구하세요.`, solutionX: A2 / 2,
+                        steps: [`1) Q${pt([-a, -b])}, R${pt([-a, b])}`, `2) 직각삼각형: 밑변 PR = ${2 * Math.abs(a)}, 높이 QR = ${2 * Math.abs(b)}`, `3) 넓이 = ${A2 / 2}`] };
+                },
+                () => {
+                    const x1 = R(-7, 3), y1 = R(-7, 3), x2 = x1 + R(2, 8), y2 = y1 + R(2, 8);
+                    return { equationStr: `좌표평면 위의 두 점 A${pt([x1, y1])}, C${pt([x2, y2])}${jEul(y2)} 대각선의 양 끝점으로 하고 각 변이 좌표축에 평행한 직사각형의 넓이를 구하세요.`, solutionX: (x2 - x1) * (y2 - y1),
+                        steps: [`1) 가로 = ${x2} − (${x1}) = ${x2 - x1}`, `2) 세로 = ${y2} − (${y1}) = ${y2 - y1}`, `3) 넓이 = ${(x2 - x1) * (y2 - y1)}`] };
+                }
+            ],
+            3: [
+                () => {
+                    const a = R(3, 8), h1 = R(2, 8), h2 = R(2, 8), sx = R(-4, 2), sy = R(-4, 2);
+                    if (h1 === h2) return null;
+                    const P = [[0, 0], [a, 0], [a, h1], [0, h2]].map(([x, y]) => [x + sx, y + sy]), A2 = area2(P);
+                    if (A2 % 2) return null;
+                    return { equationStr: `좌표평면 위의 네 점 A${pt(P[0])}, B${pt(P[1])}, C${pt(P[2])}, D${pt(P[3])}${jEul(P[3][1])} 차례로 이어 만든 사각형 ABCD의 넓이를 구하세요.`, solutionX: A2 / 2,
+                        steps: [`1) 사다리꼴: 평행한 두 변 AD = ${h2}, BC = ${h1}, 높이 = ${a}`, `2) 넓이 = (${h2} + ${h1}) × ${a} ÷ 2 = ${A2 / 2}`] };
+                },
+                () => {
+                    const n1 = R(1, 5), n2 = R(1, 5), m1 = R(1, 5), m2 = R(1, 5);
+                    let c = 0; for (let x = -n1; x <= n2; x++) for (let y = -m1; y <= m2; y++) c++;
+                    return { equationStr: `좌표평면 위의 점 (x, y) 중에서 x, y가 모두 정수이고 −${n1} ≤ x ≤ ${n2}, −${m1} ≤ y ≤ ${m2} 를 만족하는 점의 개수를 구하세요.`, solutionX: c,
+                        steps: [`1) x의 값은 ${n1 + n2 + 1}개, y의 값은 ${m1 + m2 + 1}개`, `2) 점의 개수 = ${n1 + n2 + 1} × ${m1 + m2 + 1} = ${c}`] };
+                },
+                () => {
+                    const t1 = R(1, 3), t2 = R(1, 2), t3 = R(1, 3), v = R(6, 12) * 5, T = t1 + t2 + t3, D = v * T, d1 = R(1, 3) * 10 + v * 0;
+                    const d3 = D - d1;
+                    if (d3 <= 0 || d1 <= 0 || !isInt((d1 + d3) / T)) return null;
+                    return { equationStr: `A지점에서 출발한 자동차가 처음 ${t1}시간 동안 ${d1}km를 달린 뒤 ${t2}시간 동안 쉬고, 다시 ${t3}시간 동안 ${d3}km를 달려 B지점에 도착했습니다. 출발부터 도착까지(쉰 시간 포함) 평균 속력은 시속 몇 km인가요?`, solutionX: (d1 + d3) / T,
+                        steps: [`1) 전체 거리 = ${d1} + ${d3} = ${d1 + d3}km`, `2) 전체 시간 = ${t1} + ${t2} + ${t3} = ${T}시간 (쉰 시간 포함)`, `3) 평균 속력 = ${d1 + d3} ÷ ${T} = ${(d1 + d3) / T} km/h`] };
+                }
+            ],
+            4: [
+                () => {
+                    const P = [[R(-6, 6), R(-6, 6)], [R(-6, 6), R(-6, 6)], [R(-6, 6), R(-6, 6)]], A2 = area2(P);
+                    if (A2 === 0 || A2 % 2) return null;
+                    return { equationStr: `좌표평면 위의 세 점 A${pt(P[0])}, B${pt(P[1])}, C${pt(P[2])}${jRo(P[2][1])} 이루어진 삼각형 ABC의 넓이를 구하세요.`, solutionX: A2 / 2,
+                        steps: [`1) 삼각형을 감싸는 직사각형의 넓이에서 주변의 직각삼각형 세 개의 넓이를 뺍니다.`, `2) 넓이 = ${A2 / 2}`] };
+                },
+                () => {
+                    const a = R(5, 12), b = R(5, 12);
+                    let c = 0; for (let x = 1; x < a; x++) for (let y = 1; y < b; y++) if (b * x + a * y < a * b) c++;
+                    return { equationStr: `좌표평면 위의 세 점 O(0, 0), A(${a}, 0), B(0, ${b})${jEul(b)} 꼭짓점으로 하는 삼각형 OAB의 내부(경계선 제외)에 있는 점 중에서 x좌표와 y좌표가 모두 자연수인 점의 개수를 구하세요.`, solutionX: c,
+                        steps: [`1) 직선 AB: ${b}x + ${a}y = ${a * b}`, `2) 내부의 점은 ${b}x + ${a}y < ${a * b} 를 만족해야 합니다.`, `3) x = 1, 2, …, ${a - 1} 일 때 가능한 y의 개수를 모두 더하면 ${c}`] };
+                },
+                () => {
+                    const a = R(4, 9), b = R(2, 5), c = R(1, a - 1), d = R(b + 1, b + 5);
+                    const P = [[0, 0], [a, 0], [a, b], [c, b], [c, d], [0, d]], A2 = area2(P);
+                    return { equationStr: `좌표평면 위의 여섯 점 A(0, 0), B(${a}, 0), C(${a}, ${b}), D(${c}, ${b}), E(${c}, ${d}), F(0, ${d})${jEul(d)} 차례로 이어 만든 도형의 넓이를 구하세요.`, solutionX: A2 / 2,
+                        steps: [`1) 아래쪽 직사각형: ${a} × ${b} = ${a * b}`, `2) 위쪽 직사각형: ${c} × (${d} − ${b}) = ${c * (d - b)}`, `3) 넓이 = ${A2 / 2}`] };
+                }
+            ]
+        };
+
+        // ---------------------------------------------------------------- 4-2 정비례와 반비례
+        const B42 = {
+            1: [
+                () => {
+                    const xVal = R(2, 6), yVal = R(3, 8);
+                    return { equationStr: `반비례 관계 y = a/x 의 그래프가 점 (${xVal}, ${yVal})${jEul(yVal)} 지날 때, 상수 a의 값을 구하시오.`, solutionX: xVal * yVal,
+                        steps: [`1) y = a/x 에 x=${xVal}, y=${yVal} 대입`, `2) a = ${xVal} × ${yVal} = ${xVal * yVal}`] };
+                },
+                () => {
+                    const p = R(2, 6), k = R(2, 7);
+                    return { equationStr: `y가 x에 정비례하고 x = ${p} 일 때 y = ${k * p} 입니다. 비례상수 a (y = ax)의 값을 구하세요.`, solutionX: k,
+                        steps: [`1) y = ax 에 대입: ${k * p} = a × ${p}`, `2) a = ${k}`] };
+                }
+            ],
+            2: [
+                () => {
+                    const k = R(2, 9), p = R(2, 6), r = R(7, 15);
+                    return { equationStr: `y는 x에 정비례하고 x = ${p}일 때 y = ${k * p}입니다. x = ${r}일 때 y의 값을 구하세요.`, solutionX: k * r,
+                        steps: [`1) y = ax 에서 a = ${k * p} ÷ ${p} = ${k}`, `2) x = ${r} → y = ${k * r}`] };
+                },
+                () => {
+                    const p = R(2, 8), q = R(3, 12), P = p * q;
+                    const divs = []; for (let i = 1; i <= P; i++) if (P % i === 0 && i !== q && i !== p) divs.push(i);
+                    const r = pick(divs);
+                    return { equationStr: `y는 x에 반비례하고 x = ${p}일 때 y = ${q}입니다. y = ${r}일 때 x의 값을 구하세요.`, solutionX: P / r,
+                        steps: [`1) xy = ${p} × ${q} = ${P} (일정)`, `2) y = ${r} → x = ${P} ÷ ${r} = ${P / r}`] };
+                },
+                () => {
+                    const a = R(30, 80), b = R(2, 6), D = a * b;
+                    const divs = []; for (let i = 10; i <= 200; i++) if (D % i === 0 && i !== a) divs.push(i);
+                    if (!divs.length) return null;
+                    const c = pick(divs);
+                    return { equationStr: `자동차가 시속 ${a}km로 달리면 ${b}시간 걸리는 거리를 시속 ${c}km로 달리면 몇 시간이 걸리나요?`, solutionX: D / c,
+                        steps: [`1) 거리 = ${a} × ${b} = ${D}km`, `2) 시간 = ${D} ÷ ${c} = ${D / c}시간`] };
+                },
+                () => {
+                    const t1 = R(2, 6), k = R(2, 9), t2 = R(7, 15);
+                    return { equationStr: `물탱크에 일정한 속도로 물을 넣었더니 ${t1}분 동안 ${k * t1}L가 찼습니다. 같은 속도로 ${t2}분 동안 넣으면 몇 L가 차나요?`, solutionX: k * t2,
+                        steps: [`1) 1분에 ${k * t1} ÷ ${t1} = ${k}L`, `2) ${t2}분 → ${k} × ${t2} = ${k * t2}L`] };
+                }
+            ],
+            3: [
+                () => {
+                    const a0 = R(2, 6), m = R(2, 5), n = a0 * m, b = m * n;
+                    return { equationStr: `정비례 그래프 y = ax 와 반비례 그래프 y = b/x 가 점 (${m}, ${n})에서 만날 때, a + b의 값을 구하세요.`, solutionX: a0 + b,
+                        steps: [`1) y = ax 에 대입: ${n} = a × ${m} → a = ${a0}`, `2) y = b/x 에 대입: b = ${m} × ${n} = ${b}`, `3) a + b = ${a0 + b}`] };
+                },
+                () => {
+                    const A = R(8, 24), B = R(3, 12), P = A * B;
+                    const divs = []; for (let i = 3; i <= P; i++) if (P % i === 0 && i !== A && i <= 60) divs.push(i);
+                    if (!divs.length) return null;
+                    const C = pick(divs);
+                    return { equationStr: `톱니 수가 ${A}개인 톱니바퀴 가가 ${B}번 회전하는 동안, 맞물려 돌아가는 톱니 수가 ${C}개인 톱니바퀴 나는 몇 번 회전하나요?`, solutionX: P / C,
+                        steps: [`1) (톱니 수) × (회전수)는 같습니다: ${A} × ${B} = ${C} × (회전수)`, `2) 회전수 = ${P / C}`] };
+                },
+                () => {
+                    const N = pick([24, 30, 36, 40, 48, 60, 72]);
+                    let c = 0; for (let x = 1; x <= N; x++) if (N % x === 0) c++;
+                    return { equationStr: `반비례 관계 y = ${N}/x 의 그래프 위의 점 중에서 x좌표와 y좌표가 모두 자연수인 점의 개수를 구하세요.`, solutionX: c,
+                        steps: [`1) x가 ${N}의 약수여야 y = ${N}/x 도 자연수가 됩니다.`, `2) ${N}의 약수의 개수 = ${c}`] };
+                },
+                () => {
+                    const S = R(3, 15);
+                    return { equationStr: `반비례 그래프 y = a/x (a > 0, x > 0) 위의 한 점 P에서 x축에 내린 수선의 발을 A라 할 때, 삼각형 OAP의 넓이가 ${S}입니다. 상수 a의 값을 구하세요. (O는 원점)`, solutionX: 2 * S,
+                        steps: [`1) P(p, q)라 하면 삼각형 OAP의 넓이 = p × q ÷ 2 = ${S}`, `2) pq = ${2 * S}, 점 P는 y = a/x 위의 점이므로 a = pq = ${2 * S}`] };
+                }
+            ],
+            4: [
+                () => {
+                    const p = R(2, 6), q = R(2, 9), P = p * q;
+                    const divs = []; for (let i = 2; i <= P; i++) if (P % i === 0 && i !== p) divs.push(i);
+                    const r = pick(divs);
+                    return { equationStr: `y는 x에 정비례하고, z는 y에 반비례합니다. x = ${p}일 때 z = ${q}이면, x = ${r}일 때 z의 값을 구하세요.`, solutionX: P / r,
+                        steps: [`1) y = ax, z = b/y 이므로 z = b/(ax) → x × z 가 일정합니다.`, `2) ${p} × ${q} = ${r} × z → z = ${P / r}`] };
+                },
+                () => {
+                    const N = pick([24, 30, 36, 48, 60]);
+                    let c = 0; for (let x = -N; x <= N; x++) if (x !== 0 && N % x === 0) c++;
+                    return { equationStr: `반비례 관계 y = ${N}/x 의 그래프 위의 점 중에서 x좌표와 y좌표가 모두 정수인 점의 개수를 구하세요.`, solutionX: c,
+                        steps: [`1) 제1사분면과 제3사분면에 각각 ${N}의 약수의 개수만큼 점이 있습니다.`, `2) 전체 = ${c}개`] };
+                },
+                () => {
+                    const a = R(1, 4), p = R(2, 6), b = a * p * p;
+                    let pp = null; for (let t = 1; t <= 100; t++) if (a * t * t === b) pp = t;
+                    const AB2 = (2 * pp) ** 2 + (2 * a * pp) ** 2;
+                    return { equationStr: `정비례 그래프 y = ${a === 1 ? '' : a}x 와 반비례 그래프 y = ${b}/x 가 두 점 A, B에서 만납니다. 선분 AB의 길이의 제곱을 구하세요.`, solutionX: AB2,
+                        steps: [`1) ${a === 1 ? '' : a}x = ${b}/x → x² = ${b / a} → x = ±${pp}`, `2) A(${pp}, ${a * pp}), B(−${pp}, −${a * pp})`, `3) AB² = (${2 * pp})² + (${2 * a * pp})² = ${AB2}`] };
+                }
+            ]
+        };
+
+        const PROBLEM_BANK = {
+            '1-1': { name: '1-1. 소수와 소인수분해', bank: B11 },
+            '1-2': { name: '1-2. 최대공약수와 최소공배수', bank: B12 },
+            '2-1': { name: '2-1. 정수와 유리수 및 절댓값', bank: B21 },
+            '2-2': { name: '2-2. 사칙혼합계산', bank: B22 },
+            '3-1': { name: '3-1. 문자의 사용과 다항식', bank: B31 },
+            '3-2': { name: '3-2. 일차방정식의 풀이', bank: B32 },
+            '3-3': { name: '3-3. 일차방정식의 활용', bank: B33 },
+            '4-1': { name: '4-1. 좌표평면과 도형 넓이', bank: B41 },
+            '4-2': { name: '4-2. 정비례와 반비례 활용', bank: B42 }
+        };
+        const TIER_NAMES = { 1: '기본', 2: '응용', 3: '심화', 4: '올림피아드' };
+
+        // 같은 템플릿이 연속으로 나오지 않도록 직전 출제 기록
+        const _lastTemplate = {};
+
+        function generateLocalProblem(sub, diff) {
+            const entry = PROBLEM_BANK[sub] || PROBLEM_BANK['3-2'];
+            const subKey = PROBLEM_BANK[sub] ? sub : '3-2';
+            const list = entry.bank[diff] || entry.bank[3];
+            const key = `${subKey}-${diff}`;
+            let result = null, idx = -1;
+            for (let tries = 0; tries < 400 && !result; tries++) {
+                idx = Math.floor(Math.random() * list.length);
+                if (list.length > 1 && idx === _lastTemplate[key] && tries < 20) continue;
+                let r = null;
+                try { r = list[idx](); } catch (e) { r = null; }
+                if (r && Number.isFinite(r.solutionX)) result = r;
+            }
+            if (!result) {   // 극히 드문 실패 → 기본 문제로 대체
+                result = entry.bank[1][0]();
+                idx = 0;
+            }
+            _lastTemplate[key] = idx;
+            return {
+                category: `${entry.name} · ${TIER_NAMES[diff] || ''}`,
+                equationStr: prettify(result.equationStr),
+                solutionX: result.solutionX,
+                steps: result.steps.map(prettify),
+                instruction: result.instruction || '정답 수치를 입력하세요.',
+                isAIGen: false,
+                subKey,
+                tier: diff
+            };
+        }
+        // ===== PROBLEM BANK END =====
 
         // --- Gemini AI Olympiad Problem Generator ---
         async function generateAIOlympiadProblem(subunit) {
             const subunitName = weaknessTracker[subunit] ? weaknessTracker[subunit].name : '중1-1 종합';
-            const apiKey = "";
+            // API 키가 없으면 네트워크 요청 없이 내장 올림피아드 문제 은행을 사용
+            if (!GEMINI_API_KEY) return generateLocalProblem(subunit, 4);
+            const apiKey = GEMINI_API_KEY;
             const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent?key=${apiKey}`;
 
             const prompt = `중학교 1학년 1학기 수학 중 [소단원: ${subunitName}] 범위를 바탕으로 한 경시대회/올림피아드 수준의 최고난도 문제 1개를 출제해 주세요.
@@ -1304,6 +2385,8 @@
                         if (jsonText) {
                             const parsed = JSON.parse(jsonText);
                             parsed.isAIGen = true;
+                            parsed.subKey = subunit;
+                            parsed.tier = 4;
                             return parsed;
                         }
                     }
@@ -1312,10 +2395,72 @@
                 }
             }
             // Fallback if AI fails
-            return generateLocalProblem(subunit, 3);
+            return generateLocalProblem(subunit, 4);
         }
 
-        // --- Gemini AI Concept Clinic Request ---
+
+        // --- 소단원별 개념 가이드 (API 키 없이도 동작하는 내장 개념 지도) ---
+        const CONCEPT_GUIDE = {
+            '1-1': {
+                core: ['소수는 약수가 1과 자기 자신뿐인 1보다 큰 자연수예요. 2는 유일한 짝수 소수!', '소인수분해: 합성수를 소수의 곱으로 나타내요. 예) 60 = 2² × 3 × 5', '약수의 개수 = (각 지수 + 1)의 곱. 예) 2² × 3 × 5 → 3 × 2 × 2 = 12개', '약수의 개수가 홀수 ⇔ 제곱수 (모든 지수가 짝수)', 'N!에 들어 있는 소수 p의 지수 = ⌊N/p⌋ + ⌊N/p²⌋ + ⌊N/p³⌋ + …  (끝자리 0의 개수는 5의 지수!)'],
+                trap: ['1은 소수도 합성수도 아니에요.', '“서로 다른 소인수”는 지수를 무시하고 종류만 세요 (2²×3 → 2, 3).', '약수 개수 공식에서 +1을 빼먹는 실수가 가장 많아요.'],
+                tip: ['작은 소수(2, 3, 5, …)부터 차례로 나눠 보세요.', '약수 개수는 “지수에 1을 더해서 곱한다”를 주문처럼 외우기!']
+            },
+            '1-2': {
+                core: ['최대공약수(GCD) = 공통 소인수의 지수 중 작은 쪽을 곱한 것', '최소공배수(LCM) = 모든 소인수의 지수 중 큰 쪽을 곱한 것', 'A × B = GCD × LCM', 'A = G·a, B = G·b (a, b는 서로소)로 놓으면 LCM = G·a·b', '활용: 남김없이 똑같이 나누기·가장 큰 정사각형/정육면체로 자르기 → 최대공약수 / 동시에 다시 만나는 시각·주기 → 최소공배수'],
+                trap: ['“가장 큰 단위로 나눈다”는 최대공약수, “다시 만나는 때”는 최소공배수 — 헷갈리지 않기!', '지수를 비교하지 않고 소인수를 그냥 곱하면 안 돼요.'],
+                tip: ['문제를 읽고 “쪼개기=GCD, 반복·겹치기=LCM”으로 먼저 분류하세요.', '합과 GCD가 주어지면 두 수를 G·a, G·b로 놓고 서로소 조건을 이용해요.']
+            },
+            '2-1': {
+                core: ['절댓값 |a| = 수직선에서 0까지의 거리 (항상 0 이상)', '|a| = n(n > 0)이면 a = n 또는 a = −n', '음수끼리는 절댓값이 클수록 작은 수예요.', '|x| + |y| = N을 만족하는 정수 순서쌍은 4N개 (N ≥ 1)'],
+                trap: ['|−5| = −5 라고 쓰는 실수 (정답은 5).', '음수의 크기 비교를 양수처럼 하는 실수.', '|a| = n에서 해를 하나만 쓰는 실수.'],
+                tip: ['수직선을 그려서 0으로부터의 거리를 눈으로 확인하세요.', '절댓값 기호 안을 먼저 계산한 뒤 기호를 벗기세요.']
+            },
+            '2-2': {
+                core: ['계산 순서: 거듭제곱 → 괄호(소 → 중 → 대) → 곱셈·나눗셈(왼쪽부터) → 덧셈·뺄셈', '부호가 같은 두 수의 곱·몫은 +, 다르면 −', '(−1)의 짝수 제곱 = 1, 홀수 제곱 = −1', '분배법칙: a(b + c) = ab + ac'],
+                trap: ['−2² = −4 이고 (−2)² = 4 — 괄호 유무가 달라요!', '÷(−a)는 ×(−1/a)로 바꿔 계산할 수 있어요.', '곱셈·나눗셈은 우선순위가 같으니 왼쪽부터 차례로!'],
+                tip: ['부호를 먼저 정하고 크기를 계산하세요.', '중간 계산 결과를 꼭 적어 가며 푸세요.']
+            },
+            '3-1': {
+                core: ['문자에 수를 대입할 때 음수는 반드시 괄호를 쳐요. x = −3이면 2x = 2 × (−3)', '동류항(문자와 차수가 같은 항)끼리만 더하고 빼요.', '계수 1은 생략, 곱셈 기호는 생략: 1 × x = x', '괄호 앞이 −이면 괄호 안의 모든 부호가 반대로 바뀌어요.'],
+                trap: ['2x + 3 = 5x 처럼 동류항이 아닌 것을 합치는 실수.', '−(a − b)에서 −b의 부호를 안 바꾸는 실수.'],
+                tip: ['대입하기 전에 식을 먼저 간단히 정리하면 계산이 훨씬 쉬워요.']
+            },
+            '3-2': {
+                core: ['등식의 성질: 양변에 같은 수를 더하거나 빼도, 0이 아닌 같은 수를 곱하거나 나눠도 등식은 성립해요.', '이항: 항을 반대편으로 옮기면 부호가 바뀌어요.', 'ax = b 꼴로 정리한 뒤 x = b/a', '분수·소수 계수는 양변에 분모의 최소공배수(또는 10의 거듭제곱)를 곱해 정수로 만들어요.', 'ax = N의 해가 자연수 ⇔ a가 N의 약수'],
+                trap: ['이항할 때 부호를 안 바꾸는 실수.', '양변에 곱할 때 상수항에 곱하는 것을 빼먹는 실수.', '괄호를 풀 때 분배법칙을 일부 항에만 적용하는 실수.'],
+                tip: ['구한 x를 원래 식에 대입해 검산하는 습관을 들이세요!']
+            },
+            '3-3': {
+                core: ['순서: ① 구하려는 것을 x로 놓기 → ② 식 세우기 → ③ 풀기 → ④ 답이 조건에 맞는지 확인', '거리 = 속력 × 시간, 시간 = 거리 ÷ 속력', '농도(%) = 소금의 양 ÷ 소금물의 양 × 100', '일의 양은 전체를 1로 놓고, 하루에 하는 일 = 1/(걸리는 날수)', '연속하는 세 자연수: n−1, n, n+1 / 연속하는 짝수: n, n+2, n+4'],
+                trap: ['분·시간 단위를 통일하지 않는 실수.', '구한 값이 자연수여야 하는데 분수가 나온 걸 그냥 넘기는 실수.', '마주 보고 갈 때는 속력을 더하고, 쫓아갈 때는 속력의 차를 써요.'],
+                tip: ['표나 선분 그림으로 상황을 정리한 뒤 식을 세우세요.']
+            },
+            '4-1': {
+                core: ['점 (x, y): 제1사분면 (+,+), 제2사분면 (−,+), 제3사분면 (−,−), 제4사분면 (+,−)', '대칭: x축 대칭 (a, −b) / y축 대칭 (−a, b) / 원점 대칭 (−a, −b)', '두 점 사이의 가로·세로 길이 = 좌표의 차의 절댓값', '기울어진 도형은 도형을 둘러싼 직사각형에서 남는 삼각형들을 빼요.', '올림피아드 팁: 격자점 다각형의 넓이 S = (내부 점) + (둘레 위 점)/2 − 1 (픽의 정리)'],
+                trap: ['대칭이동에서 어느 좌표의 부호를 바꾸는지 헷갈리는 실수.', '높이를 “좌표의 차”가 아니라 좌표 값 자체로 쓰는 실수.'],
+                tip: ['꼭짓점 좌표를 격자에 직접 찍어 보는 것이 가장 확실해요.']
+            },
+            '4-2': {
+                core: ['정비례: y = ax (y/x가 일정), 원점을 지나는 직선', '반비례: y = a/x (xy = a가 일정), 한 값이 2배면 다른 값은 1/2배', 'y = a/x 위의 점 중 x, y가 모두 자연수인 점의 개수 = a의 약수의 개수', '정수점은 음수까지 포함하므로 약수 개수의 2배'],
+                trap: ['정비례와 반비례의 식을 서로 바꿔 쓰는 실수.', '상수 a의 부호를 놓치는 실수.'],
+                tip: ['“비가 일정하면 정비례, 곱이 일정하면 반비례”로 기억하세요.']
+            }
+        };
+
+        function buildLocalClinic(subKey) {
+            const g = CONCEPT_GUIDE[subKey];
+            if (!g) return '이 단원의 개념 가이드가 아직 준비되지 않았어. 풀이 단계를 참고해줘! 🕸️';
+            const name = weaknessTracker[subKey] ? weaknessTracker[subKey].name : '';
+            const list = arr => '<ul class="list-disc pl-5 space-y-1">' + arr.map(t => '<li>' + t + '</li>').join('') + '</ul>';
+            return '<div class="font-black text-slate-900 mb-2">📚 ' + name + '</div>' +
+                '<div class="font-black text-purple-800 mt-2 mb-1">🕸️ 핵심 원리 개념 정리</div>' + list(g.core) +
+                '<div class="font-black text-red-700 mt-3 mb-1">⚠️ 자주 틀리는 함정 포인트</div>' + list(g.trap) +
+                '<div class="font-black text-emerald-700 mt-3 mb-1">💡 스파이더맨의 실전 풀이 팁</div>' + list(g.tip) +
+                '<div class="mt-3 text-xs text-slate-500 font-bold">※ 풀이 단계는 [풀이 단계 보기] 버튼에서 볼 수 있어. (보면 점수와 탄약이 절반이 돼!)</div>';
+        }
+
+        // --- Concept Clinic Request (API 키가 있으면 Gemini, 없으면 내장 개념 가이드) ---
         async function requestAIConceptClinic() {
             if (!currentProblem) {
                 updateSpideyDialogue("먼저 문제를 요청하고 난 뒤 개념 클리닉을 시작할 수 있어! 🕸️");
@@ -1332,10 +2477,19 @@
             loading.classList.add('flex');
             body.innerHTML = '';
 
-            const subName = weaknessTracker[selectedSubunit] ? weaknessTracker[selectedSubunit].name : '중1-1 단원';
+            const clinicSub = currentProblem.subKey || selectedSubunit;
+            const subName = weaknessTracker[clinicSub] ? weaknessTracker[clinicSub].name : '중1-1 단원';
             const userAnsVal = document.getElementById('user-answer').value || '미입력';
 
-            const apiKey = "";
+            // API 키가 없으면 내장 개념 가이드를 바로 보여준다
+            if (!GEMINI_API_KEY) {
+                body.innerHTML = buildLocalClinic(clinicSub);
+                loading.classList.add('hidden');
+                loading.classList.remove('flex');
+                return;
+            }
+
+            const apiKey = GEMINI_API_KEY;
             const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent?key=${apiKey}`;
 
             const prompt = `당신은 친절하고 유머러스한 수학 히어로 '스파이더맨'입니다!
@@ -1386,7 +2540,7 @@
 
         function setDifficulty(level) {
             currentDifficulty = level;
-            const labels = { 1: '난이도: 기본', 2: '난이도: 응용', 3: '난이도: 심화', 4: '🔥 올림피아드 (AI)' };
+            const labels = { 1: '난이도: 기본', 2: '난이도: 응용', 3: '난이도: 심화', 4: '🔥 올림피아드' };
             document.getElementById('diff-label').innerText = labels[level];
 
             for (let i = 1; i <= 4; i++) {
@@ -1399,7 +2553,9 @@
             }
 
             if (level === 4) {
-                updateSpideyDialogue(`🔥 <span class="text-yellow-400 font-black">올림피아드 난이도</span>가 선택되었어! Gemini 3 Flash AI가 최고난도 창의 문제를 출제할 거야! 🕸️`);
+                updateSpideyDialogue(GEMINI_API_KEY
+                    ? `🔥 <span class="text-yellow-400 font-black">올림피아드 난이도</span>가 선택되었어! Gemini AI가 최고난도 창의 문제를 출제할 거야! 🕸️`
+                    : `🔥 <span class="text-yellow-400 font-black">올림피아드 난이도</span>! 경시대회 스타일의 최고난도 문제가 나와. 종이에 직접 풀어봐! 🕸️`);
             } else {
                 updateSpideyDialogue(`난이도가 <span class="text-red-600 font-black">${labels[level]}</span>(으)로 설정되었어! 🕸️`);
             }
@@ -1422,7 +2578,7 @@
             content.classList.add('hidden');
             document.getElementById('solution-box').classList.add('hidden');
 
-            if (currentDifficulty === 4) {
+            if (currentDifficulty === 4 && GEMINI_API_KEY) {
                 aiLoading.classList.remove('hidden');
                 aiLoading.classList.add('flex');
                 currentProblem = await generateAIOlympiadProblem(sub);
@@ -1431,6 +2587,11 @@
             } else {
                 currentProblem = generateLocalProblem(sub, currentDifficulty);
             }
+
+            if (!currentProblem.subKey) currentProblem.subKey = sub;
+            problemStartTime = Date.now();
+            hintUsed = false;
+            wrongAttempts = 0;
 
             content.classList.remove('hidden');
 
@@ -1455,7 +2616,8 @@
             const stepsContainer = document.getElementById('solution-steps');
             stepsContainer.innerHTML = currentProblem.steps.map(step => `<div>${step}</div>`).join('');
 
-            updateSpideyDialogue(`새로운 문제가 준비되었어! 천천히 풀어서 정답을 구해봐! 🕸️`);
+            const lim = TIME_LIMIT[currentProblem.tier || currentDifficulty] || 90;
+            updateSpideyDialogue(`새로운 문제가 준비되었어! ⏱️ <b>${Math.round(lim / 2)}초 이내</b>면 번개 보너스, <b>${lim}초 이내</b>면 속도 보너스! 🕸️`);
         }
 
         function checkAnswer(e) {
@@ -1466,9 +2628,11 @@
             if (isNaN(userVal)) return;
 
             const card = document.getElementById('problem-card');
-            const curSubKey = selectedSubunit === 'all' ? '3-2' : selectedSubunit;
+            // '전체 소단원' 모드에서도 실제 출제된 소단원에 기록한다
+            const curSubKey = currentProblem.subKey || (selectedSubunit === 'all' ? null : selectedSubunit);
+            const tier = currentProblem.tier || currentDifficulty;
 
-            if (weaknessTracker[curSubKey]) {
+            if (curSubKey && weaknessTracker[curSubKey]) {
                 weaknessTracker[curSubKey].total++;
             }
 
@@ -1477,22 +2641,49 @@
                 AudioFX.playCorrect();
                 triggerThwipEffect();
 
-                score += (currentDifficulty * 100) + (combo * 25);
+                const prevRank = getRank(score).name;
+                const elapsed = (Date.now() - problemStartTime) / 1000;
+                const limit = TIME_LIMIT[tier] || 90;
+                let timeBonus = 0, timeMsg = '';
+                if (elapsed <= limit / 2) { timeBonus = 50 * tier; timeMsg = '⚡ 번개 풀이!'; }
+                else if (elapsed <= limit) { timeBonus = 20 * tier; timeMsg = '⏱️ 속도 보너스!'; }
+
+                const comboBonus = Math.min(combo, 20) * 25;
+                let mult = 1;
+                if (hintUsed) mult *= 0.5;                                  // 풀이를 봤으면 절반
+                mult *= Math.max(0.5, 1 - 0.15 * wrongAttempts);            // 틀릴 때마다 15%씩 감점 (최대 50%)
+                const gained = Math.round((tier * 100 + comboBonus + timeBonus) * mult);
+
+                score += gained;
                 combo += 1;
+                totalCorrect += 1;
+                if (combo > bestCombo) bestCombo = combo;
                 document.getElementById('score').innerText = score;
                 document.getElementById('combo').innerText = `${combo} 🔥`;
 
-                // Add Web Ammo based on streak combo
-                const addedAmmo = 1 + Math.floor(combo / 2);
+                // Add Web Ammo: 난이도 + 콤보 보너스 + 마일스톤 보너스
+                let addedAmmo = tier + Math.min(10, Math.floor(combo / 2));
+                if (hintUsed) addedAmmo = Math.max(1, Math.ceil(addedAmmo / 2));
+                const milestone = COMBO_MILESTONES[combo] || 0;
+                addedAmmo += milestone;
                 webAmmo += addedAmmo;
                 updateWebAmmoUI();
+                updateRankUI();
 
                 // Fire web shooter automatically at villain!
                 setTimeout(() => {
                     manualWebShoot(true);
                 }, 200);
 
-                updateSpideyDialogue(`<b>정답이야! 🎯 (정답 = ${currentProblem.solutionX})</b><br>웹 슈터 장전 완료 (+${addedAmmo}발)! 스파이더 웹 조준 발사! 🕸️`);
+                let msg = `<b>정답이야! 🎯 (정답 = ${currentProblem.solutionX})</b><br>+${gained}점`;
+                if (timeMsg) msg += ` · ${timeMsg}`;
+                if (hintUsed) msg += ' · (풀이를 봐서 절반)';
+                else if (wrongAttempts > 0) msg += ` · (오답 ${wrongAttempts}회 감점)`;
+                msg += `<br>웹 슈터 장전 완료 (+${addedAmmo}발)! 스파이더 웹 조준 발사! 🕸️`;
+                if (milestone) msg += `<br>🔥 <b>${combo}연속 정답 보너스!</b> 탄약 +${milestone}`;
+                const newRank = getRank(score).name;
+                if (newRank !== prevRank) msg += `<br>🎖️ <b>등급 상승!</b> ${newRank}`;
+                updateSpideyDialogue(msg);
 
                 document.getElementById('user-answer').disabled = true;
                 document.getElementById('submit-btn').disabled = true;
@@ -1503,16 +2694,24 @@
                 // Wrong Answer
                 AudioFX.playWrong();
                 combo = 0;
+                wrongAttempts += 1;
                 document.getElementById('combo').innerText = `0 🔥`;
 
-                if (weaknessTracker[curSubKey]) {
+                if (curSubKey && weaknessTracker[curSubKey]) {
                     weaknessTracker[curSubKey].wrong++;
                 }
 
                 card.classList.add('animate-shake');
                 setTimeout(() => card.classList.remove('animate-shake'), 400);
 
-                updateSpideyDialogue(`아쉬워! 오답이야. 🕷️<br>막히면 <span class="text-purple-700 font-black">[🕷️ AI 스파이더 개념 지도]</span> 버튼을 눌러 스파이더맨에게 개념 지도를 받아봐!`);
+                if (wrongAttempts >= 3 && !hintUsed) {
+                    // 3번 틀리면 풀이를 공개한다 (대신 이번 문제 보상 절반)
+                    hintUsed = true;
+                    document.getElementById('solution-box').classList.remove('hidden');
+                    updateSpideyDialogue(`<b>${wrongAttempts}번 틀렸어!</b> 🕷️ 풀이 단계를 열어줬어. 읽고 다시 도전해봐!<br><span class="text-xs">(이번 문제 보상은 절반이야)</span>`);
+                } else {
+                    updateSpideyDialogue(`아쉬워! 오답이야 (${wrongAttempts}번째). 🕷️<br>막히면 <span class="text-purple-700 font-black">[🕷️ 스파이더 개념 지도]</span> 버튼으로 개념을 확인해봐! <span class="text-xs">(3번 틀리면 풀이가 공개돼)</span>`);
+                }
 
                 saveGame();
             }
@@ -1523,6 +2722,13 @@
             const btnEl = document.getElementById('web-shoot-btn');
             if (countEl) countEl.innerText = webAmmo;
             if (btnEl) btnEl.disabled = webAmmo <= 0;
+        }
+
+        // 기본 피해 = 25 × 난이도, 15% 확률로 크리티컬(2배)
+        function rollDamage() {
+            const base = 25 * currentDifficulty;
+            const crit = Math.random() < 0.15;
+            return { dmg: crit ? base * 2 : base, crit };
         }
 
         function manualWebShoot(isAuto = false) {
@@ -1553,14 +2759,14 @@
                 const endX = villainRect.left + villainRect.width / 2;
                 const endY = villainRect.top + villainRect.height / 2;
 
+                const hit = rollDamage();
                 animateWebStrand(startX, startY, endX, endY, () => {
                     // On Web Strand Hit
-                    const dmg = 25 * currentDifficulty;
-                    damageVillain(dmg);
-                    showWebImpactVisual(villainRect, dmg);
+                    damageVillain(hit.dmg);
+                    showWebImpactVisual(villainRect, hit.dmg, hit.crit);
                 });
             } else {
-                damageVillain(25 * currentDifficulty);
+                damageVillain(rollDamage().dmg);
             }
         }
 
@@ -1588,16 +2794,22 @@
                 switch (webCfg.effect) {
                     case 'impact':
                         drawImpactWeb(ctx, startX, startY, curX, curY, webCfg, sizeMul);
+                        break;
                     case 'bomb':
                         drawBomb(ctx, startX, startY, curX, curY, webCfg, sizeMul);
+                        break;
                     case 'levitate':
                         drawLevitate(ctx, startX, startY, curX, curY, webCfg, sizeMul);
+                        break;
                     case 'tripmine':
                         drawTripMine(ctx, startX, startY, curX, curY, webCfg, sizeMul);
+                        break;
                     case 'shock':
                         drawShock(ctx, startX, startY, curX, curY, webCfg, sizeMul);
+                        break;
                     case 'spiderdrone':
                         drawSpiderDrone(ctx, startX, startY, curX, curY, webCfg, sizeMul);
+                        break;
                     case 'electric':
                         drawElectricWeb(ctx, startX, startY, curX, curY, webCfg, sizeMul);
                         break;
@@ -2211,7 +3423,7 @@ function drawShock(ctx, sx, sy, cx, cy, cfg, sizeMul) {
 
   ctx.restore();
 }
-        function showWebImpactVisual(rect, dmg) {
+        function showWebImpactVisual(rect, dmg, crit = false) {
             // Web net overlay on villain
             const webOverlay = document.getElementById('web-overlay');
             if (webOverlay) {
@@ -2231,7 +3443,8 @@ function drawShock(ctx, sx, sy, cx, cy, cfg, sizeMul) {
             floatDmg.className = 'fixed font-black comic-font text-2xl sm:text-3xl text-red-500 drop-shadow-[2px_2px_0px_rgba(0,0,0,1)] z-50 pointer-events-none animate-bounce';
             floatDmg.style.left = `${rect.left + 10}px`;
             floatDmg.style.top = `${rect.top - 20}px`;
-            floatDmg.innerText = `-${dmg} HP! 🕸️`;
+            floatDmg.innerText = crit ? `💥 CRITICAL! -${dmg} HP!` : `-${dmg} HP! 🕸️`;
+            if (crit) floatDmg.classList.replace('text-red-500', 'text-yellow-300');
             document.body.appendChild(floatDmg);
 
             setTimeout(() => {
@@ -2241,6 +3454,7 @@ function drawShock(ctx, sx, sy, cx, cy, cfg, sizeMul) {
 
         function damageVillain(amount) {
             const villain = villains[currentVillainIdx];
+            if (villain._defeating) return; // 제압 연출 중 날아온 웹이 중복 처치되는 것을 방지
             villain.currentHp = Math.max(0, villain.currentHp - amount);
 
             const hpPercent = (villain.currentHp / villain.maxHp) * 100;
@@ -2248,10 +3462,21 @@ function drawShock(ctx, sx, sy, cx, cy, cfg, sizeMul) {
             document.getElementById('villain-hp-text').innerText = `HP ${villain.currentHp}/${villain.maxHp}`;
 
             if (villain.currentHp <= 0) {
+                villain._defeating = true;
                 villainsDefeated++;
                 document.getElementById('villains-defeated').innerText = villainsDefeated;
-                
+
+                // 악당 제압 보상: 탄약과 점수 (뒤에 나오는 악당일수록 큼)
+                const rewardAmmo = 3 + currentVillainIdx;
+                const rewardScore = 200 + currentVillainIdx * 50;
+                webAmmo += rewardAmmo;
+                score += rewardScore;
+                document.getElementById('score').innerText = score;
+                updateWebAmmoUI();
+                updateRankUI();
+
                 setTimeout(() => {
+                    villain._defeating = false;
                     currentVillainIdx = (currentVillainIdx + 1) % villains.length;
                     const nextVillain = villains[currentVillainIdx];
                     nextVillain.currentHp = nextVillain.maxHp;
@@ -2262,7 +3487,7 @@ function drawShock(ctx, sx, sy, cx, cy, cfg, sizeMul) {
                     document.getElementById('villain-hp-bar').style.width = '100%';
                     document.getElementById('villain-hp-text').innerText = `HP ${nextVillain.maxHp}/${nextVillain.maxHp}`;
 
-                    updateSpideyDialogue(`💥 <b>${villain.name}</b>을(를) 거미줄로 완전히 제압했어! 다음 악당 <b>${nextVillain.name}</b>이(가) 등장했다!`);
+                    updateSpideyDialogue(`💥 <b>${villain.name}</b>을(를) 거미줄로 완전히 제압했어! 보상 <b>탄약 +${rewardAmmo}</b>, <b>+${rewardScore}점</b>!<br>다음 악당 <b>${nextVillain.name}</b>이(가) 등장했다!`);
                     saveGame();
                 }, 800);
             }
@@ -2271,7 +3496,14 @@ function drawShock(ctx, sx, sy, cx, cy, cfg, sizeMul) {
 
         function toggleHint() {
             const box = document.getElementById('solution-box');
+            const opening = box.classList.contains('hidden');
             box.classList.toggle('hidden');
+            // 풀이를 처음 열면 이번 문제의 보상이 절반이 된다 (이미 정답을 맞춘 뒤에는 해당 없음)
+            const stillSolving = !document.getElementById('submit-btn').disabled;
+            if (opening && stillSolving && currentProblem && !hintUsed) {
+                hintUsed = true;
+                updateSpideyDialogue('💡 풀이를 봤으니 이번 문제의 점수와 탄약은 <b>절반</b>이야! 이해하고 넘어가자 🕸️');
+            }
         }
 
         function toggleAIClinicModal() {
@@ -2283,6 +3515,34 @@ function drawShock(ctx, sx, sy, cx, cy, cfg, sizeMul) {
         function renderWeaknessList() {
             const list = document.getElementById('weakness-list');
             if (!list) return;
+
+            const strip = document.getElementById('stats-strip');
+            if (strip) {
+                const keys = Object.keys(weaknessTracker);
+                const tot = keys.reduce((s, k) => s + weaknessTracker[k].total, 0);
+                const wr = keys.reduce((s, k) => s + weaknessTracker[k].wrong, 0);
+                const acc = tot > 0 ? Math.round(((tot - wr) / tot) * 100) : 0;
+                let worst = null, worstRate = -1;
+                keys.forEach(k => {
+                    const it = weaknessTracker[k];
+                    if (it.total >= 3) {
+                        const r = it.wrong / it.total;
+                        if (r > worstRate) { worstRate = r; worst = it; }
+                    }
+                });
+                const cell = (label, val) => '<div class="bg-white border-2 border-black rounded-xl p-2 text-center"><div class="text-[10px] text-slate-500 font-bold">' + label + '</div><div class="font-black text-slate-900 text-sm">' + val + '</div></div>';
+                strip.innerHTML =
+                    '<div class="grid grid-cols-2 sm:grid-cols-4 gap-2">' +
+                    cell('현재 등급', getRank(score).name) +
+                    cell('누적 정답', totalCorrect + '문제') +
+                    cell('최고 연속 정답', bestCombo + ' 🔥') +
+                    cell('전체 정확도', tot > 0 ? acc + '%' : '-') +
+                    '</div>' +
+                    (worst && worstRate > 0
+                        ? '<div class="mt-2 p-2 bg-yellow-100 border-2 border-black rounded-xl text-xs font-black text-slate-800">🎯 추천 훈련: <span class="text-red-700">' + worst.name + '</span> (오답률 ' + Math.round(worstRate * 100) + '%)</div>'
+                        : '');
+            }
+
             list.innerHTML = Object.keys(weaknessTracker).map(k => {
                 const item = weaknessTracker[k];
                 const rate = item.total > 0 ? Math.round((item.wrong / item.total) * 100) : 0;
